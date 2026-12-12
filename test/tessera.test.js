@@ -3,7 +3,7 @@
 // Tests: themes/mindoms8
 //
 // The Tessera theme (themes/mindoms8): its layout sums (layout.js), its
-// settings, and the page that draws them. The motion itself runs in a
+// colour sums (colour.js), its settings, and the page that draws them. The motion itself runs in a
 // browser and was checked there; what's held here is everything it rests
 // on. Run from the repo's root:
 //
@@ -17,6 +17,7 @@ const vm = require("vm");
 
 const THEME = path.join(__dirname, "..", "themes", "mindoms8");
 const Layout = require("../themes/mindoms8/layout.js");
+const Colour = require("../themes/mindoms8/colour.js");
 
 const read = (name) => fs.readFileSync(path.join(THEME, name), "utf8");
 const json = (name) => JSON.parse(read(name));
@@ -40,13 +41,13 @@ function drawn(sizes, rows) {
 
 // --- Rows and sizes ------------------------------------------------------------
 
-test("rows: 4 to 9, 6 when nothing usable was picked", () => {
+test("rows: 4 to 9, 5 when nothing usable was picked", () => {
 	assert.equal(Layout.rowsOf("4"), 4);
 	assert.equal(Layout.rowsOf("9"), 9);
 	assert.equal(Layout.rowsOf(3), 4, "never fewer than 4: a Large tile always fits");
 	assert.equal(Layout.rowsOf("12"), 9);
-	assert.equal(Layout.rowsOf(undefined), 6);
-	assert.equal(Layout.rowsOf("lots"), 6);
+	assert.equal(Layout.rowsOf(undefined), 5);
+	assert.equal(Layout.rowsOf("lots"), 5);
 });
 
 test("a row fills the belt exactly, with a seventh of a row between tiles", () => {
@@ -112,6 +113,22 @@ test("towers: with an odd number of rows, only Smalls go in the last half-row", 
 	]);
 });
 
+test("centring: an odd belt whose last half-row is empty draws a row shorter, so it's centred", () => {
+	const rowsOf = (sizes, rows) => Layout.gridRows(Layout.pack(sizes, rows).placements, rows);
+
+	// 5 rows of Wides: the fifth row, half a cell, has nothing in it
+	assert.equal(rowsOf(["wide", "wide", "wide", "wide"], 5), 4);
+	assert.equal(rowsOf(["large", "medium", "medium"], 7), 6);
+
+	// A Small in the last half-row: every row, from the top
+	assert.equal(rowsOf(["medium", "medium", "medium", "medium", "small"], 5), 5);
+
+	// An even number of rows has no half-row: every row, from the top, as
+	// Metro filled them
+	assert.equal(rowsOf(["wide"], 6), 6);
+	assert.equal(rowsOf([], 4), 4);
+});
+
 test("towers: the grid ends at its last tile, and an unknown size is left out", () => {
 	const packed = Layout.pack(["medium", "giant", "small"], 6);
 	assert.equal(packed.columns, 3, "a Medium and a Small beside it: three Smalls wide");
@@ -162,6 +179,58 @@ test("the fly-in: towers 83ms apart, never more than 333ms after the first", () 
 	assert.equal(Layout.flyFrom(50, 1600, 100), 2400, "never more than a screen and a half");
 });
 
+// --- Colours ---------------------------------------------------------------------
+
+// Pixels as a canvas gives them: red, green, blue, alpha, for each of
+// `count` pixels of each colour
+function pixels(...parts) {
+	const out = [];
+	for (const [count, [r, g, b]] of parts) {
+		for (let i = 0; i < count; i++) out.push(r, g, b, 255);
+	}
+	return Uint8ClampedArray.from(out);
+}
+
+test("the wallpaper's colours: overall is its most common, vivid its most eye-catching", () => {
+	// Mostly a dull blue-grey sky, a little bright orange
+	const sunset = pixels([2000, [70, 80, 100]], [250, [60, 70, 90]], [54, [250, 120, 20]]);
+	const { overall, vivid } = Colour.pickColours(sunset);
+
+	assert.equal(vivid, "#fa7814", "the orange, though it's only a little of it");
+	const [r, , b] = Colour.rgbOf(overall);
+	assert.ok(b > r && r < 100, "overall is the sky: " + overall);
+});
+
+test("the wallpaper's colours: a few bright pixels can't win, and grey has no vivid colour", () => {
+	// Half a percent is the least that counts: 5 of 2304 pixels is less
+	const speck = pixels([2299, [40, 40, 40]], [5, [255, 0, 0]]);
+	assert.equal(Colour.pickColours(speck).vivid, Colour.pickColours(speck).overall);
+
+	const grey = pixels([1000, [128, 128, 128]], [1000, [200, 200, 200]]);
+	assert.equal(Colour.pickColours(grey).vivid, Colour.pickColours(grey).overall, "no real colour: the overall one");
+
+	assert.equal(Colour.pickColours([]), null, "no pixels, no colours");
+});
+
+test("the text on a tile: white where it reads (3 to 1 at least), black on a pale tile", () => {
+	// Every accent but Teal: white, as Metro drew them (Blue is nearly even
+	// between the two, and stays white)
+	for (const accent of ["#0078d7", "#107c10", "#d83b01", "#e81123", "#5c2d91", "#b4009e", "#515c6b"]) {
+		assert.equal(Colour.textFor(accent), "#ffffff", accent);
+	}
+
+	// Too light for white
+	for (const pale of ["#00b294", "#ffe066", "#f2f2f2", "#9be7ff"]) {
+		assert.equal(Colour.textFor(pale), "#000000", pale);
+	}
+
+	// The rule itself: white exactly when it has 3 to 1
+	for (const shade of ["#777777", "#888888", "#969696", "#a0a0a0"]) {
+		const white = 1.05 / (Colour.luminance(shade) + 0.05);
+		assert.equal(Colour.textFor(shade), white >= 3 ? "#ffffff" : "#000000", shade);
+	}
+});
+
 // --- Its files ---------------------------------------------------------------------
 
 test("theme.json: Tessera, inspired by the Windows 8 Start screen, and not Microsoft's", () => {
@@ -169,6 +238,7 @@ test("theme.json: Tessera, inspired by the Windows 8 Start screen, and not Micro
 	assert.equal(manifest.name, "Tessera");
 	assert.match(manifest.description, /inspired by the Windows 8 Start screen/);
 	assert.match(manifest["complete-description"], /Windows is a trademark of Microsoft/);
+	assert.equal(manifest.curtainWaits, true, "OmniCore's curtain lifts onto the wallpaper and the first data");
 });
 
 test("settings.json: Rows 4 to 9 and Auto Scroll Speed; no Tile size for the whole face", () => {
@@ -176,7 +246,7 @@ test("settings.json: Rows 4 to 9 and Auto Scroll Speed; no Tile size for the who
 	const byKey = Object.fromEntries(settings.map((field) => [field.key, field]));
 
 	assert.deepEqual(byKey.rows.options, ["4", "5", "6", "7", "8", "9"]);
-	assert.equal(byKey.rows.default, "6");
+	assert.equal(byKey.rows.default, "5");
 
 	assert.equal(byKey.autoScrollSpeed.type, "slider");
 	assert.equal(byKey.autoScrollSpeed.label, "Auto Scroll Speed");
@@ -184,6 +254,17 @@ test("settings.json: Rows 4 to 9 and Auto Scroll Speed; no Tile size for the who
 	assert.equal(byKey.autoScrollSpeed.default, 50);
 
 	assert.ok(!byKey.tileSize, "replaced by Rows");
+
+	// The tile colour from the wallpaper, and its brightness: only with a
+	// wallpaper
+	assert.deepEqual(byKey.tileColour.options, ["Accent", "Wallpaper's vivid colour", "Wallpaper's overall colour"]);
+	assert.equal(byKey.tileColour.default, "Accent");
+	assert.equal(byKey.wallpaperBrightness.type, "brightness", "OmniCore's own Picture brightness control");
+	assert.equal(byKey.wallpaperBrightness.default, 0, "Original");
+	for (const shownWithAWallpaper of [byKey.tileColour, byKey.wallpaperBrightness]) {
+		assert.deepEqual(shownWithAWallpaper.showWhen, { key: "background", equals: "Wallpaper" });
+	}
+
 	for (const kept of ["accent", "gentleMotion", "simplifyAnimation", "background", "backgroundColor", "backgroundColor2", "wallpaper"]) {
 		assert.ok(byKey[kept], kept);
 	}
@@ -200,6 +281,11 @@ test("index.html: draws with layout.js, flies in on OmniCore's signal, fades out
 	const page = read("index.html");
 
 	assert.ok(page.includes('<script src="layout.js"></script>'));
+	assert.ok(page.includes('<script src="colour.js"></script>'));
+	assert.ok(page.includes("window.omniReady()"), "tells OmniCore when it's ready to be seen");
+	assert.ok(page.includes("Layout.gridRows("), "centres an odd belt with an empty last half-row");
+	assert.ok(page.includes("color: var(--tile-text);"), "the tile's text follows its colour");
+	assert.ok(page.includes("filter: brightness(var(--wallpaper-brightness));"));
 	assert.ok(page.includes('<header class="roof"') && page.includes('<main class="belt') && page.includes('<footer class="plinth"'));
 	assert.ok(page.includes('"omnicore:revealed"'), "the entrance waits for the face to fade in");
 	assert.ok(page.includes('"omnicore:leaving"') && page.includes('"omnicore:stayed"'));

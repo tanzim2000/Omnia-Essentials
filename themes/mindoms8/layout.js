@@ -44,7 +44,7 @@
 	// How many rows a belt can have, and how many it has when nothing was picked
 	var ROWS_MIN = 4;
 	var ROWS_MAX = 9;
-	var ROWS_STANDARD = 6;
+	var ROWS_STANDARD = 5;
 
 	// The gap is a seventh of a row (10px to 70px)
 	var GAP_SHARE = 1 / 7;
@@ -64,7 +64,7 @@
 	var FLY_CAP_MS = 333;
 
 	// The number of rows the user picked, as a whole number from 4 to 9.
-	// Settings arrive as text ("6"); anything unusable is the standard 6.
+	// Settings arrive as text ("5"); anything unusable is the standard 5.
 	function rowsOf(value) {
 		var rows = parseInt(value, 10);
 
@@ -228,6 +228,30 @@
 		return { placements: placements, towers: towers.length, columns: columns };
 	}
 
+	// How many rows the grid takes up, for centring it in the belt.
+	//
+	// With an odd number of rows, the last row is half a 2 x 2 cell, and only
+	// Small tiles can go there. When none does, that row would be an empty
+	// strip along the bottom, so the grid is drawn a row shorter instead and
+	// the belt centres it: half a row of room above, half below. Otherwise
+	// it's every row, filled from the top as Metro filled them.
+	//
+	//   placements  from pack()
+	//   rows        how many rows the belt has
+	function gridRows(placements, rows) {
+		if (rows % 2 === 0) {
+			return rows;
+		}
+
+		for (var i = 0; i < placements.length; i++) {
+			if (placements[i].row + placements[i].h >= rows) {
+				return rows;
+			}
+		}
+
+		return rows - 1;
+	}
+
 	// What the belt does, for a grid this many Smalls wide on a screen this
 	// wide.
 	//
@@ -312,6 +336,7 @@
 		rowSize: rowSize,
 		gapSize: gapSize,
 		pack: pack,
+		gridRows: gridRows,
 		beltPlan: beltPlan,
 		driftSpeed: driftSpeed,
 		flyDelay: flyDelay,

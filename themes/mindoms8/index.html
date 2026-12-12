@@ -17,6 +17,17 @@
 			--tile: #0078d7;
 			--text: #ffffff;
 
+			/* The text on a tile: white or black, whichever reads better on
+			   the tile's colour (colour.js textFor). Worked out by the page
+			   whenever the tile colour changes. */
+			--tile-text: #ffffff;
+
+			/* Wallpaper brightness, as the browser's brightness() takes it:
+			   0.5 (50% darker) to 1.5 (50% brighter), 1 being the picture
+			   as it is. From the setting, which is OmniCore's own Picture
+			   brightness control. */
+			--wallpaper-brightness: 1;
+
 			/* One row: a Small tile's height and width. Worked out by the
 			   page from the belt's height and the number of rows picked
 			   (layout.js rowSize), so the grid always fills the belt. The
@@ -82,6 +93,29 @@
 			background-size: cover;
 			background-position: center;
 			background-repeat: no-repeat;
+		}
+
+		/* The wallpaper: a picture over the background colour, filling the
+		   screen. A new one (a new day's picture) fades in over the old,
+		   which is then taken away. The first is there before OmniCore's
+		   curtain lifts, so it doesn't fade at all. */
+		.wallpaper {
+			position: absolute;
+			inset: 0;
+			width: 100%;
+			height: 100%;
+			object-fit: cover;
+			filter: brightness(var(--wallpaper-brightness));
+			opacity: 0;
+			transition: opacity 1s ease;
+		}
+
+		.wallpaper.shown {
+			opacity: 1;
+		}
+
+		.wallpaper.at-once {
+			transition: none;
 		}
 
 		/* ---- The screen: Roof, Belt, Plinth --------------------------
@@ -150,7 +184,9 @@
 
 		/* The grid: rows down, columns as many as the tiles need. Every
 		   tile is placed by the page (layout.js pack): grid-column and
-		   grid-row on the tile itself. */
+		   grid-row on the tile itself. --rows is how many rows the grid
+		   takes up (layout.js gridRows): one fewer than the belt has when
+		   the last half-row would be empty, and the belt centres it. */
 		.tiles {
 			display: grid;
 			flex: none;
@@ -289,9 +325,11 @@
 			position: absolute;
 			inset: 0;
 			background: var(--tile);
-			/* White text whatever the page background is, since a tile is
-			   always a solid accent colour */
-			color: #fff;
+			/* White or black, whichever reads better on the tile's colour,
+			   whatever the page background is */
+			color: var(--tile-text);
+			/* A new tile colour (a new day's wallpaper) eases in */
+			transition: background-color 1s ease, color 1s ease;
 			padding: calc(12 * var(--px));
 			display: flex;
 			flex-direction: column;
@@ -361,6 +399,11 @@
 		}
 
 		@media (prefers-reduced-motion: reduce) {
+
+			.wallpaper,
+			.face {
+				transition: none;
+			}
 
 			.box.rolling,
 			.box.swivelling,
@@ -545,15 +588,16 @@
 			text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
 		}
 
+		/* In the tile's text colour, so it reads on a pale tile too */
 		.progress {
 			height: calc(3 * var(--px));
-			background: rgba(255, 255, 255, 0.25);
+			background: color-mix(in srgb, currentColor 25%, transparent);
 			margin-top: calc(8 * var(--px));
 		}
 
 		.progress div {
 			height: 100%;
-			background: #fff;
+			background: currentColor;
 		}
 
 		/* A QR code takes whatever height is left on the face and stays
@@ -674,6 +718,7 @@
 	</div>
 
 	<script src="layout.js"></script>
+	<script src="colour.js"></script>
 	<script>
 		// Tessera. layout.js (loaded above) works out where everything goes;
 		// this page draws it, keeps it up to date, and moves it.
@@ -726,6 +771,7 @@
 		const STEP_EVERY_MS = 9000;
 
 		const Layout = window.TesseraLayout;
+		const Colour = window.TesseraColour;
 
 		let identity = null;
 
@@ -749,6 +795,16 @@
 		// The belt as it was last laid out (see layOut), and its step timer
 		let belt = null;
 		let stepTimer = null;
+
+		// The tile colour: the accent picked, and where the colour comes
+		// from (Tile colour: the accent, or the wallpaper's vivid or overall
+		// colour)
+		let accent = ACCENTS.Blue;
+		let tileChoice = "Accent";
+
+		// The wallpaper showing now: its address, and its colours when the
+		// picture could be read ({ vivid, overall }, colour.js pickColours)
+		const wallpaper = { url: null, colours: null };
 
 		function escapeHtml(text) {
 			return String(text).replace(/[&<>"]/g, function (character) {
@@ -778,13 +834,21 @@
 		}
 
 		function applyThemeSettings(config) {
-			const accent = ACCENTS[config.accent] || ACCENTS.Blue;
 			const colour = config.backgroundColor || "#1d1d1d";
 			const colour2 = config.backgroundColor2 || "#3a3a3a";
 
 			const root = document.documentElement.style;
-			root.setProperty("--tile", accent);
 			root.setProperty("--bg", colour);
+
+			accent = ACCENTS[config.accent] || ACCENTS.Blue;
+			tileChoice = config.background === "Wallpaper" ? String(config.tileColour || "Accent") : "Accent";
+			paintTiles();
+
+			// Wallpaper brightness: -50 to 50 from OmniCore (Original is 0),
+			// the way OmniCore brightens its own backdrop
+			const lift = Number(config.wallpaperBrightness);
+			const amount = Number.isFinite(lift) ? Math.max(-50, Math.min(50, lift)) : 0;
+			root.setProperty("--wallpaper-brightness", String((100 + amount) / 100));
 
 			rows = Layout.rowsOf(config.rows);
 
@@ -822,10 +886,104 @@
 			root.setProperty("--text", light ? "#1a1a1a" : "#ffffff");
 		}
 
+		// The tiles' colour, and the text on them. The accent, unless Tile
+		// colour takes it from the wallpaper and the wallpaper's colours
+		// could be read; then black or white text, whichever reads better.
+		function paintTiles() {
+			let colour = accent;
+
+			if (wallpaper.colours && tileChoice === "Wallpaper's vivid colour") {
+				colour = wallpaper.colours.vivid;
+			} else if (wallpaper.colours && tileChoice === "Wallpaper's overall colour") {
+				colour = wallpaper.colours.overall;
+			}
+
+			const root = document.documentElement.style;
+			root.setProperty("--tile", colour);
+			root.setProperty("--tile-text", Colour.textFor(colour));
+		}
+
+		// Load a picture. Asked for with CORS first, so its pixels can be
+		// read for its colours (Bing's pictures allow it); a picture whose
+		// server doesn't allow that is loaded again plainly, to show, and
+		// the tiles keep the accent. Resolves to { picture, readable }, or
+		// null when it can't be loaded at all.
+		function loadPicture(url) {
+			function load(cors) {
+				return new Promise(function (resolve, reject) {
+					const picture = new Image();
+					if (cors) picture.crossOrigin = "anonymous";
+					picture.onload = function () { resolve(picture); };
+					picture.onerror = reject;
+					picture.src = url;
+				});
+			}
+
+			return load(true)
+				.then(function (picture) { return { picture: picture, readable: true }; })
+				.catch(function () {
+					return load(false)
+						.then(function (picture) { return { picture: picture, readable: false }; })
+						.catch(function () { return null; });
+				});
+		}
+
+		// A picture's colours (colour.js pickColours), read from a small
+		// copy of it, or null when the browser won't let its pixels be read
+		function readColours(picture) {
+			try {
+				const size = Colour.SAMPLE;
+				const canvas = document.createElement("canvas");
+				canvas.width = size;
+				canvas.height = size;
+
+				const context = canvas.getContext("2d", { willReadFrequently: true });
+				context.drawImage(picture, 0, 0, size, size);
+				return Colour.pickColours(context.getImageData(0, 0, size, size).data);
+			} catch (error) {
+				return null;
+			}
+		}
+
+		// Put a loaded picture up as the wallpaper. The first one goes up at
+		// once, behind OmniCore's curtain; anything later fades in over
+		// what's there (the one before, which is then taken away, or the
+		// background colour, for a first picture so slow the curtain lifted
+		// without it).
+		function showWallpaper(picture) {
+			const backdrop = document.getElementById("backdrop");
+			const before = Array.from(backdrop.querySelectorAll(".wallpaper"));
+			const seen = document.documentElement.hasAttribute("data-omnicore-revealed");
+
+			picture.className = "wallpaper";
+			picture.alt = "";
+
+			if (!before.length && !seen) {
+				picture.classList.add("at-once", "shown");
+				backdrop.appendChild(picture);
+				return;
+			}
+
+			backdrop.appendChild(picture);
+
+			// Let the browser place it, unseen, before fading it in
+			void picture.offsetWidth;
+			picture.classList.add("shown");
+
+			whenFinished(picture, "transitionend", function () {
+				for (const old of before) old.remove();
+			});
+		}
+
 		// The wallpaper comes from whichever instance the user nominated —
 		// any module producing a background can serve the role, and the
 		// module itself has no idea it's being used this way.
-		function applyWallpaper(fetched) {
+		//
+		// A new picture is loaded in full before it's shown, so it never
+		// draws in bit by bit, and its colours are read for the tiles. The
+		// promise settles once it's up, which is what the first refresh
+		// waits for before telling OmniCore the face is ready.
+		async function applyWallpaper(fetched) {
 			const config = identity.themeConfig || {};
 
 			if (config.background !== "Wallpaper" || !config.wallpaper) {
@@ -844,13 +1002,37 @@
 
 			const blocks = result.data.content || [];
 
-			const picture =
+			const block =
 				blocks.find(function (b) { return b.type === "background" && b.url; }) ||
 				blocks.find(function (b) { return b.type === "image" && b.url; });
 
-			document.getElementById("backdrop").style.backgroundImage = picture
-				? "url(" + picture.url + ")"
-				: "";
+			// No picture any more: back to the background colour
+			if (!block) {
+				for (const old of document.querySelectorAll("#backdrop .wallpaper")) old.remove();
+				wallpaper.url = null;
+				wallpaper.colours = null;
+				paintTiles();
+				return;
+			}
+
+			// The same picture as before: nothing to do
+			if (block.url === wallpaper.url) {
+				return;
+			}
+
+			wallpaper.url = block.url;
+
+			const loaded = await loadPicture(block.url);
+
+			// Another picture took its place while this one loaded, or it
+			// couldn't be loaded at all (the old one stays)
+			if (wallpaper.url !== block.url || !loaded) {
+				return;
+			}
+
+			wallpaper.colours = loaded.readable ? readColours(loaded.picture) : null;
+			showWallpaper(loaded.picture);
+			paintTiles();
 		}
 
 		// ---- rendering ------------------------------------------------
@@ -1594,13 +1776,15 @@
 			const width = beltElement.clientWidth;
 			const row = Layout.rowSize(height, rows);
 
-			const root = document.documentElement.style;
-			root.setProperty("--row", row + "px");
-			root.setProperty("--rows", String(rows));
-
 			const shown = shownInstances();
 			const packed = Layout.pack(shown.map(sizeOf), rows);
 			const plan = Layout.beltPlan(packed.columns, row, width);
+
+			// The grid is a row shorter when its last half-row would be
+			// empty, and the belt centres it (layout.js gridRows)
+			const root = document.documentElement.style;
+			root.setProperty("--row", row + "px");
+			root.setProperty("--rows", String(Layout.gridRows(packed.placements, rows)));
 
 			// Start again from nothing: no copies, no motion
 			clearInterval(stepTimer);
@@ -1734,7 +1918,9 @@
 
 		// When OmniCore's curtain has lifted (or straight away when there's
 		// no curtain: a reload, or reduced motion). Not inside OmniCore at
-		// all, the signal never comes, so it goes ahead after two seconds.
+		// all, the signal never comes, so it goes ahead after two seconds;
+		// on an OmniCore whose curtain waits for us (omniReady is there),
+		// not before the longest that curtain can wait, and the lift.
 		function whenRevealed(run) {
 			let ran = false;
 			const once = function () {
@@ -1749,7 +1935,22 @@
 			}
 
 			window.addEventListener("omnicore:revealed", once, { once: true });
-			setTimeout(once, 2000);
+			setTimeout(once, typeof window.omniReady === "function" ? 5000 : 2000);
+		}
+
+		// Tell OmniCore the face is ready to be seen: the wallpaper is up
+		// and the tiles have their first content. Its curtain has been down
+		// waiting for this (theme.json "curtainWaits"), so it lifts onto the
+		// face as it's meant to look, and the tiles fly in from there. An
+		// OmniCore that doesn't wait never asks; it lifts on its own, at
+		// most three seconds in, even if this never comes.
+		function ready() {
+			if (typeof window.omniReady !== "function") return;
+
+			// One frame for the browser to draw it all first
+			requestAnimationFrame(function () {
+				requestAnimationFrame(function () { window.omniReady(); });
+			});
 		}
 
 		// ---- refresh --------------------------------------------------
@@ -1825,7 +2026,7 @@
 
 			// The wallpaper comes out of the same pass rather than a fetch of
 			// its own, so it stays current without any extra requests
-			applyWallpaper(fetched);
+			await applyWallpaper(fetched);
 		}
 
 		// ---- start ----------------------------------------------------
@@ -1874,7 +2075,13 @@
 				}, 250);
 			});
 
-			await refresh();
+			// The first content and the wallpaper, then OmniCore may show
+			// the face
+			try {
+				await refresh();
+			} finally {
+				ready();
+			}
 
 			// Keep the numbers current — a dashboard showing stale stats is
 			// worse than one showing none

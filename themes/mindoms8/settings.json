@@ -15,7 +15,23 @@
 				"Slate"
 			],
 			"default": "Blue",
-			"help": "The tile colour, as Windows 8 let you pick"
+			"help": "The tile colour, as Windows 8 let you pick. Also used when the tile colour comes from a wallpaper that can't be read."
+		},
+		{
+			"key": "tileColour",
+			"label": "Tile colour",
+			"type": "select",
+			"options": [
+				"Accent",
+				"Wallpaper's vivid colour",
+				"Wallpaper's overall colour"
+			],
+			"default": "Accent",
+			"showWhen": {
+				"key": "background",
+				"equals": "Wallpaper"
+			},
+			"help": "Vivid and overall are picked from the wallpaper the way OmniCore picks Vibrant and Dominant on its Appearance tab, and change with it. The text on the tiles turns black or white, whichever reads better."
 		},
 		{
 			"key": "rows",
@@ -29,7 +45,7 @@
 				"8",
 				"9"
 			],
-			"default": "6",
+			"default": "5",
 			"help": "How many Small tiles fit from top to bottom. Fewer rows make every tile bigger; more fit more on the screen."
 		},
 		{
@@ -103,6 +119,17 @@
 				"equals": "Wallpaper"
 			},
 			"help": "Only modules that can supply a picture are listed"
+		},
+		{
+			"key": "wallpaperBrightness",
+			"label": "Wallpaper brightness",
+			"type": "brightness",
+			"default": 0,
+			"showWhen": {
+				"key": "background",
+				"equals": "Wallpaper"
+			},
+			"help": "Darken a busy wallpaper so the tiles stand out from it"
 		}
 	]
 }
