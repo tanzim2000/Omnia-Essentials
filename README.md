@@ -17,7 +17,22 @@ from inside OmniCore: open the admin face and go to **Marketplace**.
 | `modules/prayer-times`   | Daily prayer times from Aladhan                                                      |
 | `modules/bing-wallpaper` | Bing's picture of the day                                                            |
 | `modules/world-clock`    | The time here, somewhere else, or in up to four places at once                       |
-| `themes/windows8`        | Asymmetric tile grid with live tiles and flip animations                             |
+| `themes/mindoms8`        | Tessera: live tiles on a moving belt, inspired by the Windows 8 Start screen         |
+
+## Testing
+
+From the repo's top folder, with Node 22 or later (nothing to install):
+
+```bash
+npm test                     # everything
+npm test -- tessera          # one resource: its name, its folder (mindoms8) or its path (themes/mindoms8)
+npm test -- weather tessera  # several
+npm test -- themes           # every theme (or: modules)
+npm test -- tessera --full   # every test listed, not just one line per file
+```
+
+Each test file says which resource it tests in its first lines
+(`// Tests: themes/mindoms8`), which is how `npm test` knows what to run.
 
 ## Licence
 
@@ -50,9 +65,15 @@ Earth, which is in the public domain, so it's 0BSD like the rest.
 
 ### Names
 
-0BSD covers the code, not names. The weather services, Bing, Docker,
-ntfy and Windows named in these modules and themes belong to their
-owners. Omnia, OmniCore and the project's other names are covered by
-OmniCore's
-[TRADEMARKS.md](https://github.com/tanzim2000/Omnia-OmniCore/blob/main/TRADEMARKS.md):
-build on these modules freely, but don't call your version "official".
+0BSD covers the code, not names.
+
+**Other people's names.** The weather services, Bing, Docker, ntfy and
+Windows named in these modules and themes belong to their owners.
+Tessera is inspired by the Windows 8 Start screen; it isn't made or
+endorsed by Microsoft.
+
+**This project's names.** Omnia, OmniCore and the project's other names
+are covered by the project's one
+[TRADEMARKS.md](https://github.com/tanzim2000/Omnia-OmniCore/blob/main/TRADEMARKS.md),
+kept in OmniCore's repo: build on these modules freely, but don't call
+your version "official".

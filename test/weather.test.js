@@ -1,9 +1,12 @@
 // test/weather.test.js
+// In short: The Weather module, against real answers from each service
+// Tests: modules/weather
+//
 // The Weather module against real answers saved from each service
 // (test/weather-samples), with a stand-in for OmniCore's `omni` so no
 // network is used. Run from the repo's root:
 //
-//   node --test
+//   npm test -- weather
 //
 // The samples were saved on Oct 11 and 12, 2026. "Now" is set to just
 // after they were saved, so their alerts are still in force.

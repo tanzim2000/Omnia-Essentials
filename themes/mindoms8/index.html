@@ -1,27 +1,37 @@
 <!DOCTYPE html>
 <html>
+
 <head>
 	<meta charset="utf-8">
 	<meta name="viewport" content="width=device-width, initial-scale=1">
 	<title>Omnia</title>
 	<style>
+		/* Tessera: live tiles on a moving belt, inspired by the Windows 8
+		   Start screen. How the screen is divided and where every tile goes
+		   is worked out in layout.js; this is how it all looks. */
+
 		:root {
-			/* Windows 8 Metro: flat solid colours, no gradients or shadows.
-			   These are set from the theme's settings when the page loads. */
+			/* Flat solid colours, no gradients or shadows. Set from the
+			   theme's settings when the page loads. */
 			--bg: #1d1d1d;
 			--tile: #0078d7;
 			--text: #ffffff;
 
-			/* Real Metro grid: 70px base unit with 10px gutters, so a
-			   medium tile is 150px (70+10+70) and a wide one is 310px */
-			--unit: 70px;
-			--gutter: 10px;
+			/* One row: a Small tile's height and width. Worked out by the
+			   page from the belt's height and the number of rows picked
+			   (layout.js rowSize), so the grid always fills the belt. The
+			   gap is a seventh of it, Metro's own proportion, and --px is a
+			   Metro pixel: a seventieth of a row, since Metro drew a Small
+			   tile 70px across. Every size below is written in --px, so
+			   the tiles look the same at any size, just bigger or smaller. */
+			--row: 70px;
+			--gap: calc(var(--row) / 7);
+			--px: calc(var(--row) / 70);
 
 			/* Animation durations live here and ONLY here. The script
 			   waits for the browser to report an animation finished
 			   rather than counting to a duration of its own, so there's
-			   no second copy that can fall out of step — which is what
-			   was cutting the swivel off midway.
+			   no second copy that can fall out of step.
 
 			   Depth Swivel is three sequential phases (recess, turn,
 			   return), not one motion, so it needs well over twice the
@@ -29,21 +39,41 @@
 
 			   --speed is the only thing the script touches: 1 for the
 			   unhurried default, 0.5 to run everything twice as fast.
-			   Because the real durations are derived from it, the
-			   browser's own reported duration stays correct and nothing
-			   has to be kept in sync by hand. */
+
+			   The fly-in is the Windows 8 sign-in, timed as Microsoft's
+			   own animation library timed it (WinJS enterPage): a second
+			   to slide, almost all of it in the first third, and a fade in
+			   of a sixth of a second. */
 			--speed: 1;
 			--roll-ms: calc(620ms * var(--speed));
 			--swivel-ms: calc(1500ms * var(--speed));
 			--slide-ms: calc(520ms * var(--speed));
+			--fly-ms: calc(1000ms * var(--speed));
+			--fly-fade-ms: calc(170ms * var(--speed));
+			--fly-curve: cubic-bezier(0.1, 0.9, 0.2, 1);
 		}
 
-		* { box-sizing: border-box; }
+		* {
+			box-sizing: border-box;
+		}
+
+		html,
+		body {
+			height: 100%;
+			margin: 0;
+			/* The belt moves, the page never scrolls */
+			overflow: hidden;
+		}
+
+		body {
+			background: transparent;
+			color: var(--text);
+			font-family: "Segoe UI", system-ui, sans-serif;
+			font-weight: 300;
+		}
 
 		/* The background lives on its own fixed layer rather than on the
-		   body. A body-level background is sized to the BODY box, so it
-		   rescaled every time a tile changed size — this is pinned to the
-		   viewport and stays put. */
+		   body, so it never rescales when anything else changes size. */
 		#backdrop {
 			position: fixed;
 			inset: 0;
@@ -54,51 +84,149 @@
 			background-repeat: no-repeat;
 		}
 
-		body {
-			background: transparent;
-			color: var(--text);
-			font-family: "Segoe UI", system-ui, sans-serif;
-			font-weight: 300;
-			margin: 0;
-			padding: 48px 40px;
+		/* ---- The screen: Roof, Belt, Plinth --------------------------
+		   The Roof and the Plinth are the theme's own, with no tiles in
+		   them (empty for now). The Belt takes everything between, from
+		   the left edge of the screen to the right. */
+		.frame {
+			position: fixed;
+			inset: 0;
+			display: grid;
+			grid-template-rows: 15% minmax(0, 1fr) 10%;
 		}
 
-		h1 {
-			font-size: 34px;
-			font-weight: 200;
-			margin: 0 0 28px 0;
-			letter-spacing: -0.01em;
+		.roof,
+		.plinth {
+			min-height: 0;
 		}
 
+		.belt {
+			position: relative;
+			min-height: 0;
+			overflow: hidden;
+			display: flex;
+			align-items: center;
+		}
+
+		/* What moves: copies of the grid side by side, as many as it
+		   takes for the screen never to show an empty end. --rest is
+		   where it sits still (one Small in from the left); while it's
+		   moving, it goes from there, a period at a time, round and
+		   round. */
+		.track {
+			display: flex;
+			flex: none;
+			gap: var(--spacing, 0px);
+			transform: translateX(var(--rest, 0px));
+			will-change: transform;
+		}
+
+		.track.drifting {
+			animation: belt-drift var(--drift-ms, 60s) linear infinite;
+		}
+
+		@keyframes belt-drift {
+			from {
+				transform: translateX(var(--rest, 0px));
+			}
+
+			to {
+				transform: translateX(calc(var(--rest, 0px) - var(--period, 0px)));
+			}
+		}
+
+		/* A moving belt with Simplify animation or reduced motion: a
+		   screen at a time instead of a constant drift (see stepBelt) */
+		.track.stepping {
+			transition: transform calc(700ms * var(--speed)) cubic-bezier(0.1, 0.9, 0.2, 1);
+		}
+
+		/* Leaving the face: the tiles fade out quickly (WinJS exitPage),
+		   inside OmniCore's own curtain */
+		.belt.leaving {
+			opacity: 0;
+			transition: opacity 117ms linear;
+		}
+
+		/* The grid: rows down, columns as many as the tiles need. Every
+		   tile is placed by the page (layout.js pack): grid-column and
+		   grid-row on the tile itself. */
 		.tiles {
 			display: grid;
-			grid-template-columns: repeat(auto-fill, var(--unit));
-			grid-auto-rows: var(--unit);
-			gap: var(--gutter);
+			flex: none;
+			grid-template-rows: repeat(var(--rows, 6), var(--row));
+			grid-auto-columns: var(--row);
+			gap: var(--gap);
+		}
+
+		/* Before the face has faded in, the tiles wait out of sight, so
+		   they can fly in once it has */
+		.waiting .tile {
+			opacity: 0;
+		}
+
+		/* THE FLY-IN. Each tower slides in from the right (--from, further
+		   for later towers) and fades in, a little after the tower before
+		   it (--delay). Tiles flying in on a belt that's already moving
+		   slow down into its drift rather than stopping. */
+		.tile.flying {
+			animation:
+				tile-fly var(--fly-ms) var(--fly-curve) var(--delay, 0ms) both,
+				tile-appear var(--fly-fade-ms) var(--fly-curve) var(--delay, 0ms) both;
+		}
+
+		/* With Simplify animation: they just fade in */
+		.tile.appearing {
+			animation: tile-appear calc(250ms * var(--speed)) linear var(--delay, 0ms) both;
+		}
+
+		@keyframes tile-fly {
+			from {
+				transform: translateX(var(--from, 0px));
+			}
+
+			to {
+				transform: translateX(0);
+			}
+		}
+
+		@keyframes tile-appear {
+			from {
+				opacity: 0;
+			}
+
+			to {
+				opacity: 1;
+			}
 		}
 
 		/* A tile is only a slot in the grid. What you see is the box inside
 		   it — a solid object with depth, not a flat card. */
 		.tile {
 			position: relative;
-			perspective: 1200px;
+			perspective: calc(1200 * var(--px));
 		}
-
-		/* The four authentic Metro sizes */
-		.tile.small  { grid-column: span 1; grid-row: span 1; }
-		.tile.medium { grid-column: span 2; grid-row: span 2; }
-		.tile.wide   { grid-column: span 4; grid-row: span 2; }
-		.tile.large  { grid-column: span 4; grid-row: span 4; }
 
 		/* The box's depth equals the tile's HEIGHT. That makes every face
 		   around the rotation axis the same shape as the front — which is
 		   why it reads as a solid block tumbling rather than a card
 		   flipping. Square tiles genuinely are cubes; wide ones are a
 		   longer box whose faces still match. */
-		.tile.small  { --depth: var(--unit); }
-		.tile.medium { --depth: calc(var(--unit) * 2 + var(--gutter)); }
-		.tile.wide   { --depth: calc(var(--unit) * 2 + var(--gutter)); }
-		.tile.large  { --depth: calc(var(--unit) * 4 + var(--gutter) * 3); }
+		.tile.small {
+			--depth: var(--row);
+		}
+
+		.tile.medium {
+			--depth: calc(var(--row) * 2 + var(--gap));
+		}
+
+		.tile.wide {
+			--depth: calc(var(--row) * 2 + var(--gap));
+		}
+
+		.tile.large {
+			--depth: calc(var(--row) * 4 + var(--gap) * 3);
+		}
 
 		.box {
 			position: absolute;
@@ -109,15 +237,17 @@
 
 		/* Constant-speed motion reads as artificial — real objects take
 		   energy to start moving and lose it settling to a stop. Both
-		   animations below launch fast and decelerate hard into rest,
-		   rather than moving at one even pace the whole way through. */
+		   animations below launch fast and decelerate hard into rest. */
 
-		/* PRISM ROLL — one continuous 90° turn, no zoom involved. Fast
-		   launch, most of the motion happens early, then it eases down
-		   into place rather than stopping abruptly. */
+		/* PRISM ROLL — one continuous 90° turn, no zoom involved */
 		@keyframes tile-roll {
-			from { transform: translateZ(calc(var(--depth) / -2)) rotateX(0deg); }
-			to   { transform: translateZ(calc(var(--depth) / -2)) rotateX(-90deg); }
+			from {
+				transform: translateZ(calc(var(--depth) / -2)) rotateX(0deg);
+			}
+
+			to {
+				transform: translateZ(calc(var(--depth) / -2)) rotateX(-90deg);
+			}
 		}
 
 		.box.rolling {
@@ -127,35 +257,25 @@
 		/* DEPTH SWIVEL — three phases that never overlap, each with its
 		   own feel. A keyframe's timing-function governs the segment
 		   LEADING OUT of it, so each phase gets its own easing:
-		     0%  -> 18%  recess:  scale down only, quick and punchy
-		     18% -> 82%  swivel:  180° turn only, scale held fixed —
-		                          fast through the middle, easing down as
-		                          the new face finishes aligning
-		     82% -> 100% return:  scale back up only, after the turn is
-		                          fully resolved, settling in rather than
-		                          snapping to size
-		   No property moves during more than one phase, which is what
-		   keeps the recess from blending into the turn or the return from
-		   cutting in early. */
+		     recess:  scale down only, quick and punchy
+		     swivel:  180° turn only, scale held fixed
+		     return:  scale back up only, after the turn is resolved */
 		@keyframes tile-swivel {
 			0% {
 				transform: translateZ(calc(var(--depth) / -2)) scale(1) rotateX(0deg);
-				/* Recess: quick and punchy, dropping back to prepare */
 				animation-timing-function: cubic-bezier(0.4, 0, 0.5, 1);
 			}
+
 			16% {
 				transform: translateZ(calc(var(--depth) / -2)) scale(0.82) rotateX(0deg);
-				/* The turn: builds speed, then eases well down as the new
-				   face comes into alignment */
 				animation-timing-function: cubic-bezier(0.35, 0, 0.15, 1);
 			}
+
 			76% {
 				transform: translateZ(calc(var(--depth) / -2)) scale(0.82) rotateX(-180deg);
-				/* Return: gentle throughout, gliding back flush rather
-				   than snapping to size. A hard settle curve here is what
-				   made it pop. */
 				animation-timing-function: cubic-bezier(0.25, 0.5, 0.3, 1);
 			}
+
 			100% {
 				transform: translateZ(calc(var(--depth) / -2)) scale(1) rotateX(-180deg);
 			}
@@ -172,30 +292,37 @@
 			/* White text whatever the page background is, since a tile is
 			   always a solid accent colour */
 			color: #fff;
-			padding: 12px;
+			padding: calc(12 * var(--px));
 			display: flex;
 			flex-direction: column;
 			overflow: hidden;
 			backface-visibility: hidden;
 		}
 
-		.tile.small .face { padding: 8px; }
+		.tile.small .face {
+			padding: calc(8 * var(--px));
+		}
 
 		/* The four faces around the horizontal axis. Rotating the box brings
 		   whichever one we want to the front. */
-		.face.front  { transform: translateZ(calc(var(--depth) / 2)); }
-		.face.top    { transform: rotateX(90deg) translateZ(calc(var(--depth) / 2)); }
-		.face.back   { transform: rotateX(180deg) translateZ(calc(var(--depth) / 2)); }
+		.face.front {
+			transform: translateZ(calc(var(--depth) / 2));
+		}
 
-		/* Simplified animation: no 3D whatsoever.
-		
-		   Every part of the 3D setup has to go together. Leaving the
-		   perspective and the faces' own translateZ in place while only
-		   neutralising the box pushed the front face TOWARDS the viewer
-		   instead of flush — which is why every tile rendered oversized
-		   and overlapped its neighbours. Half-undoing 3D is worse than
-		   not touching it. */
-		.simplified .tile { perspective: none; }
+		.face.top {
+			transform: rotateX(90deg) translateZ(calc(var(--depth) / 2));
+		}
+
+		.face.back {
+			transform: rotateX(180deg) translateZ(calc(var(--depth) / 2));
+		}
+
+		/* Simplified animation: no 3D whatsoever. Every part of the 3D
+		   setup has to go together: half-undoing it pushed the front face
+		   towards the viewer and made every tile oversized. */
+		.simplified .tile {
+			perspective: none;
+		}
 
 		.simplified .box {
 			transform: none;
@@ -203,46 +330,58 @@
 			animation: none;
 		}
 
-		.simplified .face.front { transform: none; padding: 0; }
+		.simplified .face.front {
+			transform: none;
+			padding: 0;
+		}
 
 		.simplified .face.top,
-		.simplified .face.back { display: none; }
+		.simplified .face.back {
+			display: none;
+		}
 
 		/* In simplified mode the face holds cards rather than content
-		   directly. A card is a full-size pane the size of the tile — the
-		   new one slides in over the old from whichever side, like a card
-		   being pushed into a window frame. The face itself loses its
-		   padding so a card can cover it edge to edge. */
+		   directly: a new card slides in over the old from either side. */
 		.card {
 			position: absolute;
 			inset: 0;
 			background: var(--tile);
-			padding: 12px;
+			padding: calc(12 * var(--px));
 			display: flex;
 			flex-direction: column;
 			overflow: hidden;
 		}
 
-		.tile.small .card { padding: 8px; }
+		.tile.small .card {
+			padding: calc(8 * var(--px));
+		}
 
 		.card.sliding {
 			transition: transform var(--slide-ms) cubic-bezier(0.16, 1, 0.3, 1);
 		}
 
 		@media (prefers-reduced-motion: reduce) {
+
 			.box.rolling,
-			.box.swivelling { animation: none; }
-			.card.sliding { transition: none; }
+			.box.swivelling,
+			.tile.flying,
+			.tile.appearing {
+				animation: none;
+			}
+
+			.card.sliding,
+			.track.stepping {
+				transition: none;
+			}
 		}
 
 		.body {
 			flex: 1;
 			display: flex;
 			flex-direction: column;
-			/* Top-aligned, not centred. Centring pushed overflow out of BOTH
-			   ends, and scrollHeight only sees what spills past the bottom —
-			   so half the overflow was invisible and trimming under-measured.
-			   It's also closer to how Metro actually laid tiles out. */
+			/* Top-aligned, not centred: centring pushed overflow out of
+			   BOTH ends, and only what spills past the bottom is measured
+			   when trimming. It's also how Metro laid tiles out. */
 			justify-content: flex-start;
 			min-height: 0;
 			overflow: hidden;
@@ -250,67 +389,61 @@
 
 		.primary {
 			font-weight: 200;
-			/* Slightly open so two wrapped lines don't crowd each other */
 			line-height: 1.05;
 			overflow-wrap: break-word;
 		}
 
 		.secondary {
-			font-size: 13px;
+			font-size: calc(13 * var(--px));
 			opacity: 0.75;
-			margin-top: 6px;
+			margin-top: calc(6 * var(--px));
 			white-space: nowrap;
 			overflow: hidden;
 			text-overflow: ellipsis;
 			flex: none;
 		}
 
-		/* A detail page after the prism roll: rows of names and values, in
-		   exactly the type used for the rows on a front page — nothing
-		   here is a headline.
-		   
-		   A grid rather than columns of their own, because a grid fills
-		   SIDEWAYS: with two columns, the first three items land top-left,
-		   top-right, then second-row-left. Stacked columns would have put
-		   the first two above each other instead. */
+		/* A detail page after the prism roll: rows of names and values.
+		   A grid fills SIDEWAYS, first item top left, second top right. */
 		.table {
 			display: grid;
 			/* minmax(0, ...): the column is the tile's width, not the
-			   longest row's. A plain 1fr grew to fit a long value and
-			   pushed every row's value off the right edge. */
+			   longest row's */
 			grid-template-columns: minmax(0, 1fr);
-			column-gap: 28px;
+			column-gap: calc(28 * var(--px));
 			align-content: start;
 			min-width: 0;
 		}
 
-		/* minmax(0, ...) holds each column to half: a plain 1fr grows to
-		   fit a long value and pushes the other column off the tile */
-		.table.split { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+		.table.split {
+			grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+		}
 
-		/* The name of a pair given headline treatment. Same weight as a
-		   secondary line — it explains the big number above it. */
+		/* The name of a pair given headline treatment */
 		.primary-name {
-			font-size: 13px;
+			font-size: calc(13 * var(--px));
 			opacity: 0.75;
-			margin-top: 6px;
+			margin-top: calc(6 * var(--px));
 			white-space: nowrap;
 			overflow: hidden;
 			text-overflow: ellipsis;
-			/* Same reason as .pair: a squeezed line disappears behind the
-			   row below it instead of overflowing where it can be seen
-			   and trimmed. */
 			flex: none;
 		}
 
-		.tile.small  .primary-name { font-size: 11px; margin-top: 3px; }
-		.tile.medium .primary-name { font-size: 12px; }
+		.tile.small .primary-name {
+			font-size: calc(11 * var(--px));
+			margin-top: calc(3 * var(--px));
+		}
+
+		.tile.medium .primary-name {
+			font-size: calc(12 * var(--px));
+		}
 
 		/* The tile label sits at the bottom, as it did in Metro */
 		.label {
-			font-size: 13px;
+			font-size: calc(13 * var(--px));
 			font-weight: 400;
-			margin-top: 8px;
+			margin-top: calc(8 * var(--px));
 			white-space: nowrap;
 			overflow: hidden;
 			text-overflow: ellipsis;
@@ -318,14 +451,13 @@
 
 		/* Where the data came from (a module's data-source). On a wide or
 		   large tile: a row at the foot, the tile's name on the left and
-		   the credit on the right in small type, up to two lines. The
-		   credit takes whatever room the name leaves. */
+		   the credit on the right in small type, up to two lines. */
 		.foot {
 			display: flex;
 			align-items: flex-end;
 			justify-content: space-between;
-			gap: 12px;
-			margin-top: 8px;
+			gap: calc(12 * var(--px));
+			margin-top: calc(8 * var(--px));
 			flex: none;
 		}
 
@@ -337,7 +469,7 @@
 
 		.credit {
 			min-width: 0;
-			font-size: 10.5px;
+			font-size: calc(10.5 * var(--px));
 			font-weight: 400;
 			line-height: 1.25;
 			opacity: 0.7;
@@ -350,51 +482,48 @@
 
 		/* On a medium tile, the credit is a page of its own */
 		.credit-page {
-			font-size: 12px;
+			font-size: calc(12 * var(--px));
 			font-weight: 400;
 			line-height: 1.35;
 			opacity: 0.85;
 			overflow-wrap: break-word;
 		}
 
-		/* Descendant, not direct child. On a detail page these rows sit
-		   inside a .table, and a `>` here would style none of them —
-		   name and value would run together with no gap. */
+		/* Descendant, not direct child: on a detail page these rows sit
+		   inside a .table */
 		.body .pair {
 			display: flex;
 			justify-content: space-between;
-			gap: 14px;
-			font-size: 12px;
+			gap: calc(14 * var(--px));
+			font-size: calc(12 * var(--px));
 			opacity: 0.85;
-			margin-top: 3px;
-			/* Never squeeze. A shrunk row hides its own text behind the
-			   next one AND stops the tile overflowing, which is what
-			   trimToFit measures — so it would never trim. */
+			margin-top: calc(3 * var(--px));
+			/* Never squeeze: a shrunk row hides its text AND stops the tile
+			   overflowing, which is what trimToFit measures */
 			flex: none;
 		}
 
-		/* Either half of a pair can be long. Let each ellipsis rather than
-		   letting one shove the other off the tile. */
 		.body .pair span {
 			white-space: nowrap;
 			overflow: hidden;
 			text-overflow: ellipsis;
 		}
 
-		/* The value keeps its full width, up to most of the row: a long
-		   one (an alert in a narrow column) is cut short with "..."
-		   rather than squeezing its name down to a letter */
-		.body .pair span:last-child { flex-shrink: 0; max-width: 62%; }
+		/* The value keeps its full width, up to most of the row */
+		.body .pair span:last-child {
+			flex-shrink: 0;
+			max-width: 62%;
+		}
 
-		.body > .body {
-			font-size: 13px;
+		.body>.body {
+			font-size: calc(13 * var(--px));
 			opacity: 0.9;
 			overflow: hidden;
 			text-overflow: ellipsis;
 		}
 
 		.quote {
-			font-size: 15px;
+			font-size: calc(15 * var(--px));
 			font-style: italic;
 			font-weight: 300;
 			line-height: 1.35;
@@ -409,38 +538,35 @@
 			background-repeat: no-repeat;
 		}
 
-		/* Text over an image needs help staying readable */
-		.tile-image ~ .body,
-		.tile-image ~ .label,
-		.tile-image ~ .foot {
+		.tile-image~.body,
+		.tile-image~.label,
+		.tile-image~.foot {
 			position: relative;
 			text-shadow: 0 1px 4px rgba(0, 0, 0, 0.7);
 		}
 
 		.progress {
-			height: 3px;
+			height: calc(3 * var(--px));
 			background: rgba(255, 255, 255, 0.25);
-			margin-top: 8px;
+			margin-top: calc(8 * var(--px));
 		}
 
-		.progress div { height: 100%; background: #fff; }
+		.progress div {
+			height: 100%;
+			background: #fff;
+		}
 
 		/* A QR code takes whatever height is left on the face and stays
-		   square, sitting at the left like everything else on a tile.
-
-		   It shrinks rather than overflowing: a code squeezed smaller is
-		   still a code, one pushed off the bottom of the tile isn't. And
-		   it's never recoloured to match the accent — OmniCore draws it
-		   black on white with a blank border because that's what a phone
-		   can actually read, and a tile-coloured code would look better
-		   and scan worse. */
+		   square. It shrinks rather than overflowing, and it's never
+		   recoloured: OmniCore draws it black on white with a blank border
+		   because that's what a phone can actually read. */
 		.qr {
 			flex: 1 1 auto;
 			min-height: 0;
 			display: flex;
 			flex-direction: column;
 			align-items: flex-start;
-			margin-top: 4px;
+			margin-top: calc(4 * var(--px));
 		}
 
 		.qr svg {
@@ -451,28 +577,23 @@
 			display: block;
 		}
 
-		/* What scanning it does. Same weight as a secondary line — it
-		   explains the code the way .primary-name explains a number. */
 		.qr-label {
 			flex: none;
 			max-width: 100%;
-			font-size: 12px;
+			font-size: calc(12 * var(--px));
 			opacity: 0.85;
-			margin-top: 4px;
+			margin-top: calc(4 * var(--px));
 			white-space: nowrap;
 			overflow: hidden;
 			text-overflow: ellipsis;
 		}
 
-		/* A wide tile's spare room is sideways, not downwards. With the
-		   label underneath, the code was held to the same height as on a
-		   medium tile and the rest of the width sat empty. Beside it, at
-		   the bottom like Metro's own tile text, the code gets the whole
-		   height instead. */
+		/* A wide tile's spare room is sideways: the words go beside the
+		   code, so the code gets the whole height */
 		.tile.wide .qr {
 			flex-direction: row;
 			align-items: flex-end;
-			gap: 12px;
+			gap: calc(12 * var(--px));
 		}
 
 		.tile.wide .qr svg {
@@ -487,54 +608,93 @@
 			white-space: normal;
 		}
 
-		/* A small tile is too small for a code AND words about it — with
-		   both, the code came out around 17px and no phone could read it.
-		   So there the code gets the whole face: no caption, and no tile
-		   name either, which is how Metro drew its small tiles anyway. */
-		.tile.small .qr { margin-top: 0; }
-		.tile.small .qr-label { display: none; }
-		.tile.small .body:has(> .qr) ~ .label { display: none; }
+		/* A small tile gets the whole face for the code: no caption and no
+		   name, as Metro drew small tiles */
+		.tile.small .qr {
+			margin-top: 0;
+		}
 
-		/* Everything scales with the tile it lives in — a small tile with
-		   13px text runs out of room long before the words do */
-		.tile.small  .primary { font-size: 18px; }
-		.tile.medium .primary { font-size: 26px; }
-		.tile.wide   .primary { font-size: 44px; }
-		.tile.large  .primary { font-size: 56px; }
+		.tile.small .qr-label {
+			display: none;
+		}
 
-		.tile.small  .label { font-size: 10px; margin-top: 4px; }
-		.tile.medium .label { font-size: 12px; }
+		.tile.small .body:has(> .qr)~.label {
+			display: none;
+		}
 
-		.tile.small  .secondary { font-size: 11px; margin-top: 3px; }
-		.tile.medium .secondary { font-size: 12px; }
+		/* Everything scales with the tile it lives in */
+		.tile.small .primary {
+			font-size: calc(18 * var(--px));
+		}
+
+		.tile.medium .primary {
+			font-size: calc(26 * var(--px));
+		}
+
+		.tile.wide .primary {
+			font-size: calc(44 * var(--px));
+		}
+
+		.tile.large .primary {
+			font-size: calc(56 * var(--px));
+		}
+
+		.tile.small .label {
+			font-size: calc(10 * var(--px));
+			margin-top: calc(4 * var(--px));
+		}
+
+		.tile.medium .label {
+			font-size: calc(12 * var(--px));
+		}
+
+		.tile.small .secondary {
+			font-size: calc(11 * var(--px));
+			margin-top: calc(3 * var(--px));
+		}
+
+		.tile.medium .secondary {
+			font-size: calc(12 * var(--px));
+		}
 	</style>
 </head>
+
 <body>
 	<div id="backdrop"></div>
-	<h1 id="face-title"></h1>
-	<div class="tiles" id="tiles"></div>
 
+	<div class="frame">
+		<!-- The Roof and the Plinth: the theme's own, no tiles (empty for now) -->
+		<header class="roof" id="roof"></header>
+
+		<main class="belt waiting" id="belt">
+			<div class="track" id="track"></div>
+		</main>
+
+		<footer class="plinth" id="plinth"></footer>
+	</div>
+
+	<script src="layout.js"></script>
 	<script>
+		// Tessera. layout.js (loaded above) works out where everything goes;
+		// this page draws it, keeps it up to date, and moves it.
+		//
 		// The sizes this theme offers, and how much content each one asks a
 		// module for. The richness scale belongs to the MODULE — it decides
-		// what 10 means versus 95 — and this is the theme author's judgement
-		// about how much room each size really has. Hardcoded here on
-		// purpose: it's a design decision, not something to configure.
-		// `perPage` is for mixed content — the general path further down.
+		// what 10 means versus 95 — and this is the theme's judgement about
+		// how much room each size really has. `perPage` is for mixed content.
 		//
-		// The rest describes how THIS theme lays out a module that sends
-		// nothing but pairs, which is the common case and the one Metro was
-		// built around:
+		// The rest describes how a module that sends nothing but pairs is
+		// laid out, the case Metro was built around:
 		//
 		//   lead   extra pair rows beside the big headline on page one.
 		//          null means no headline at all — the tile is a table.
 		//   rows   rows on a detail page, after the prism roll
 		//   cols   columns on a detail page
 		//
-		// Richness is what the theme ASKS the module for. Every size above
-		// small asks for everything, because the prism roll can page through
-		// however much arrives — the tile then uses what it has room for.
-		// Small asks for one, because one is all it will ever show.
+		// Every size above small asks for everything, because the prism roll
+		// can page through however much arrives. Small asks for one, because
+		// one is all it will ever show. How much room each size takes on the
+		// belt is layout.js's SPANS.
 		const SIZES = {
 			hidden: { richness: 0, perPage: 0 },
 			small: { richness: 10, perPage: 1, lead: 0, rows: 0, cols: 1 },
@@ -555,33 +715,40 @@
 			Slate: "#515c6b"
 		};
 
-		// How big a tile is. A bigger screen can carry more, smaller tiles;
-		// a small one is better off with fewer, larger ones.
-		const TILE_UNITS = {
-			Compact: "56px",
-			Normal: "70px",
-			Large: "88px",
-			Huge: "110px"
-		};
-
-		// No durations here on purpose. They live in the stylesheet, and
-		// the browser tells us when an animation has finished — see
-		// whenFinished below. Keeping a second copy in JS is what cut the
-		// swivel off halfway when the two drifted apart.
-
 		// Tiles shouldn't all turn at once — a grid where everything moves
 		// together looks mechanical. Each tile picks its own interval in
 		// this range, so the wall feels alive rather than synchronised.
 		const PAGE_MIN_MS = 4000;
 		const PAGE_MAX_MS = 12000;
 
+		// A moving belt with Simplify animation or reduced motion: how long
+		// it rests on each screen before sliding on to the next
+		const STEP_EVERY_MS = 9000;
+
+		const Layout = window.TesseraLayout;
+
 		let identity = null;
 
 		// Flat sliding cards instead of tumbling 3D
 		let simplified = false;
 
-		// Everything we're tracking per tile, keyed by instance id
+		// The device asks for less movement
+		const still = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
+
+		// How many rows the belt has, and how fast it drifts (Auto Scroll
+		// Speed, 0 to 100, never shown to anyone)
+		let rows = Layout.ROWS_STANDARD;
+		let scrollSpeed = 50;
+
+		// Everything tracked per widget, keyed by instance id. A tile on a
+		// looping belt is drawn more than once (one copy of the grid after
+		// another), so `elements` lists every copy: they always show the
+		// same page and turn together.
 		const tiles = new Map();
+
+		// The belt as it was last laid out (see layOut), and its step timer
+		let belt = null;
+		let stepTimer = null;
 
 		function escapeHtml(text) {
 			return String(text).replace(/[&<>"]/g, function (character) {
@@ -597,8 +764,7 @@
 		// ---- theme settings -------------------------------------------
 
 		// Rough perceived brightness of a colour, 0 to 1. Used to decide
-		// whether text over it should be dark or light, so a pale background
-		// doesn't end up with white text on it.
+		// whether text over it should be dark or light.
 		function brightness(hex) {
 			const value = String(hex || "").replace("#", "");
 			if (value.length !== 6) return 0;
@@ -618,8 +784,12 @@
 
 			const root = document.documentElement.style;
 			root.setProperty("--tile", accent);
-			root.setProperty("--unit", TILE_UNITS[config.tileSize] || TILE_UNITS.Normal);
 			root.setProperty("--bg", colour);
+
+			rows = Layout.rowsOf(config.rows);
+
+			const speed = Number(config.autoScrollSpeed);
+			scrollSpeed = Number.isFinite(speed) ? speed : 50;
 
 			simplified =
 				config.simplifyAnimation === true ||
@@ -788,7 +958,7 @@
 		function detailPage(pairs, cols) {
 			return '<div class="table' + (cols >= 2 ? " split" : "") + '">' +
 				pairs.map(pairRow).join("") +
-			"</div>";
+				"</div>";
 		}
 
 		// Lay out a module that sends nothing but pairs.
@@ -835,7 +1005,7 @@
 				return [
 					backdrop +
 					'<div class="body"><div class="primary">' +
-						escapeHtml(blocks[0].value) +
+					escapeHtml(blocks[0].value) +
 					"</div></div>" +
 					'<div class="label">' + escapeHtml(blocks[0].label) + "</div>"
 				];
@@ -859,9 +1029,9 @@
 				pages.push(
 					backdrop +
 					'<div class="body">' +
-						'<div class="primary">' + escapeHtml(head.value) + "</div>" +
-						'<div class="primary-name">' + escapeHtml(head.label) + "</div>" +
-						beside.map(pairRow).join("") +
+					'<div class="primary">' + escapeHtml(head.value) + "</div>" +
+					'<div class="primary-name">' + escapeHtml(head.label) + "</div>" +
+					beside.map(pairRow).join("") +
 					"</div>" +
 					named
 				);
@@ -877,7 +1047,7 @@
 				pages.push(
 					backdrop +
 					'<div class="body">' +
-						detailPage(rest.slice(at, at + perPage), cols) +
+					detailPage(rest.slice(at, at + perPage), cols) +
 					"</div>" +
 					named
 				);
@@ -989,7 +1159,7 @@
 				pages.push(
 					backdrop +
 					'<div class="body">' +
-						blocksOnPage.map(renderBlock).join("") +
+					blocksOnPage.map(renderBlock).join("") +
 					"</div>" +
 					label
 				);
@@ -1005,11 +1175,11 @@
 
 		function renderUnavailable(instance) {
 			return '<div class="body">' +
-					'<div class="primary">—</div>' +
-					'<div class="secondary">Not responding</div>' +
+				'<div class="primary">—</div>' +
+				'<div class="secondary">Not responding</div>' +
 				"</div>" +
 				'<div class="label">' +
-					escapeHtml(instance.label || instance.module) + "</div>";
+				escapeHtml(instance.label || instance.module) + "</div>";
 		}
 
 		// Richness should mean a module returns roughly what fits, but a
@@ -1048,19 +1218,45 @@
 			}
 		}
 
+
 		// ---- tiles ----------------------------------------------------
 
-		// The size comes from this instance's theme settings, chosen in the
-		// admin face. The theme reads it; it never sets it.
+		// The size comes from this widget's theme settings, chosen on its
+		// settings page. The theme reads it; it never sets it.
 		function sizeOf(instance) {
 			const chosen = String((instance.themeConfig || {}).size || "").toLowerCase();
 			return SIZES[chosen] ? chosen : "wide";
 		}
 
-		function makeTile(instance) {
+		// What's tracked for one widget
+		function newState(instance) {
+			return {
+				instance: instance,
+				size: sizeOf(instance),
+				// Every copy of its tile on the belt (none when it's Hidden)
+				elements: [],
+				// What every copy shows now, so a copy made later (the belt
+				// laid out again for a new screen size) shows it too
+				shown: null,
+				pages: [],
+				page: 0,
+				blank: true,
+				busy: false,
+				pending: null,
+				timer: null,
+				signature: null
+			};
+		}
+
+		// One tile, where layout.js put it: its place in the grid, and
+		// which tower it's in (counted across the copies, for the fly-in)
+		function makeTile(state, placement, tower) {
 			const tile = document.createElement("div");
-			tile.className = "tile " + sizeOf(instance);
-			tile.dataset.instance = instance.id;
+			tile.className = "tile " + state.size;
+			tile.dataset.instance = state.instance.id;
+			tile.dataset.tower = String(tower);
+			tile.style.gridColumn = (placement.col + 1) + " / span " + placement.w;
+			tile.style.gridRow = (placement.row + 1) + " / span " + placement.h;
 
 			const box = document.createElement("div");
 			box.className = "box";
@@ -1082,6 +1278,30 @@
 				top: tile.querySelector(".face.top"),
 				back: tile.querySelector(".face.back")
 			};
+		}
+
+		// Put content on the front face with no animation at all
+		function showAtOnce(tile, html) {
+			const { box, front } = facesOf(tile);
+
+			box.className = "box";
+			box.style.transform = "";
+
+			if (simplified) {
+				// The face has no padding in this mode, so content always
+				// lives inside a card rather than directly on the face
+				const card = document.createElement("div");
+				card.className = "card";
+				card.innerHTML = html;
+
+				front.innerHTML = "";
+				front.appendChild(card);
+				trimToFit(card);
+				return;
+			}
+
+			front.innerHTML = html;
+			trimToFit(front);
 		}
 
 		// Run `done` when an animation or transition on `element` has
@@ -1131,29 +1351,6 @@
 			const timer = setTimeout(finish, (ms || 0) + 120);
 		}
 
-		// Put content on the front face with no animation at all
-		function showAtOnce(tile, html) {
-			const { box, front } = facesOf(tile);
-
-			box.className = "box";
-			box.style.transform = "";
-
-			if (simplified) {
-				// The face has no padding in this mode, so content always
-				// lives inside a card rather than directly on the face
-				const card = document.createElement("div");
-				card.className = "card";
-				card.innerHTML = html;
-
-				front.innerHTML = "";
-				front.appendChild(card);
-				trimToFit(card);
-				return;
-			}
-
-			front.innerHTML = html;
-			trimToFit(front);
-		}
 
 		// THE PRISM ROLL — a 90 degree turn.
 		//
@@ -1230,16 +1427,16 @@
 		// is the whole point: it's the option for anyone who finds the
 		// tumbling motion uncomfortable.
 		//
-		// The side is picked at random each time so a wall of tiles doesn't
-		// look like it's all sliding one way.
-		function slideCard(tile, html, done) {
+		// The side is picked at random for each change (by present, below)
+		// so a wall of tiles doesn't look like it's all sliding one way, and
+		// it's the same side for every copy of the tile on the belt.
+		function slideCard(tile, html, done, fromRight) {
 			const { front } = facesOf(tile);
 
 			const incoming = document.createElement("div");
 			incoming.className = "card";
 			incoming.innerHTML = html;
 
-			const fromRight = Math.random() < 0.5;
 			incoming.style.transform =
 				"translateX(" + (fromRight ? "100%" : "-100%") + ")";
 
@@ -1266,35 +1463,50 @@
 			});
 		}
 
-		// ---- what moves, and when -------------------------------------
 
-		// Show a page on a tile, choosing the motion that suits the reason.
+		// ---- what moves on a tile, and when ---------------------------
+
+		// Show a page on a tile, choosing the motion that suits the reason,
+		// on every copy of it at once:
 		//
 		//   new information arrived  -> depth swivel
 		//   same data, another page  -> prism roll
-		//   simplified animation on   -> sliding card, whatever the reason
+		//   simplified animation on  -> sliding card, whatever the reason
+		//
+		// The copies turn together, so the same widget seen twice on a
+		// moving belt never shows two different things.
 		function present(state, html, reason) {
-			const tile = state.element;
-
 			if (state.busy) {
 				// Something arrived mid-turn. Hold onto it and show it when
-				// the current motion finishes — dropping it would mean a
-				// tile quietly stuck on stale data until the next change
-				// happened to land at a convenient moment.
+				// the current motion finishes, rather than leave the tile on
+				// stale data until the next change.
 				state.pending = { html: html, reason: reason };
+				return;
+			}
+
+			state.shown = html;
+
+			// A Hidden widget has no tile to turn
+			if (!state.elements.length) {
 				return;
 			}
 
 			if (state.blank) {
 				// Nothing there yet, so there's nothing to turn away from
 				state.blank = false;
-				showAtOnce(tile, html);
+				for (const tile of state.elements) showAtOnce(tile, html);
 				return;
 			}
 
 			state.busy = true;
 
+			// Done once every copy has finished turning
+			let turning = state.elements.length;
+
 			const finished = function () {
+				turning -= 1;
+				if (turning > 0) return;
+
 				state.busy = false;
 
 				const waiting = state.pending;
@@ -1305,12 +1517,17 @@
 				}
 			};
 
-			if (simplified) {
-				slideCard(tile, html, finished);
-			} else if (reason === "changed") {
-				depthSwivel(tile, html, finished);
-			} else {
-				prismRoll(tile, html, finished);
+			// One side for every copy of a sliding card
+			const fromRight = Math.random() < 0.5;
+
+			for (const tile of state.elements) {
+				if (simplified) {
+					slideCard(tile, html, finished, fromRight);
+				} else if (reason === "changed") {
+					depthSwivel(tile, html, finished);
+				} else {
+					prismRoll(tile, html, finished);
+				}
 			}
 		}
 
@@ -1340,43 +1557,225 @@
 			}, wait);
 		}
 
+		// ---- the belt -------------------------------------------------
+
+		// The widgets that get a tile (everything but Hidden), in the
+		// face's order
+		function shownInstances() {
+			return identity.instances.filter(function (instance) {
+				return sizeOf(instance) !== "hidden";
+			});
+		}
+
+		// What the layout depends on: which widgets, and their sizes. When
+		// that changes the page is reloaded (OmniCore normally does that
+		// itself when a face changes; this catches a push that was missed).
+		function layoutKey(face) {
+			return JSON.stringify([
+				face.themeConfig || {},
+				(face.instances || []).map(function (instance) {
+					return instance.id + ":" + sizeOf(instance);
+				})
+			]);
+		}
+
+		// Lay the tiles out on the belt, for the screen as it is now.
+		//
+		// The row is worked out from the belt's height and the rows picked,
+		// the tiles are packed into towers (layout.js), and the grid is
+		// drawn as many times as the belt needs: once when it all fits,
+		// enough copies side by side to loop forever when it doesn't. A
+		// tile that already shows something shows it in every new copy.
+		function layOut() {
+			const beltElement = document.getElementById("belt");
+			const track = document.getElementById("track");
+
+			const height = beltElement.clientHeight;
+			const width = beltElement.clientWidth;
+			const row = Layout.rowSize(height, rows);
+
+			const root = document.documentElement.style;
+			root.setProperty("--row", row + "px");
+			root.setProperty("--rows", String(rows));
+
+			const shown = shownInstances();
+			const packed = Layout.pack(shown.map(sizeOf), rows);
+			const plan = Layout.beltPlan(packed.columns, row, width);
+
+			// Start again from nothing: no copies, no motion
+			clearInterval(stepTimer);
+			track.classList.remove("drifting", "stepping");
+			track.style.transform = "";
+			track.innerHTML = "";
+
+			for (const state of tiles.values()) {
+				state.elements = [];
+			}
+
+			for (let copy = 0; copy < plan.copies; copy++) {
+				const grid = document.createElement("div");
+				grid.className = "tiles";
+
+				// Only the first copy is read out by a screen reader; the
+				// others are the same tiles coming round again
+				if (copy > 0) grid.setAttribute("aria-hidden", "true");
+
+				for (const placement of packed.placements) {
+					const state = tiles.get(shown[placement.index].id);
+					const tile = makeTile(state, placement, copy * packed.towers + placement.tower);
+
+					grid.appendChild(tile);
+					state.elements.push(tile);
+
+					if (state.shown) showAtOnce(tile, state.shown);
+				}
+
+				track.appendChild(grid);
+			}
+
+			// Where it rests, how far apart the copies are, how far it goes
+			// round, and how long that takes at Auto Scroll Speed
+			const speed = Layout.driftSpeed(scrollSpeed, row);
+
+			track.style.setProperty("--rest", plan.margin + "px");
+			track.style.setProperty("--spacing", plan.spacing + "px");
+			track.style.setProperty("--period", plan.period + "px");
+			track.style.setProperty("--drift-ms", (plan.period / speed) * 1000 + "ms");
+
+			belt = { row: row, width: width, plan: plan };
+		}
+
+		// Set the belt moving, when there are more tiles than fit.
+		//
+		// Normally it drifts left for good at Auto Scroll Speed, round and
+		// round (a CSS animation: the browser moves it, not this script,
+		// which is far lighter on a slow machine). With Simplify animation
+		// or reduced motion, it rests on a screen of tiles instead, then
+		// slides on to the next one, every few seconds. Either way every
+		// tile is seen in turn, since nobody can scroll an Outport by hand.
+		function startBelt() {
+			const track = document.getElementById("track");
+
+			clearInterval(stepTimer);
+			track.classList.remove("drifting", "stepping");
+			track.style.transform = "";
+
+			if (!belt || !belt.plan.looping) {
+				return;
+			}
+
+			if (!simplified && !still) {
+				track.classList.add("drifting");
+				return;
+			}
+
+			// A screen at a time: as far as the screen is wide, less the
+			// margins either side, so the last tiles seen stay in view
+			let moved = 0;
+			const step = Math.max(belt.row, belt.width - belt.plan.margin * 2);
+
+			stepTimer = setInterval(function () {
+				moved += step;
+				track.classList.add("stepping");
+				track.style.transform = "translateX(" + (belt.plan.margin - moved) + "px)";
+
+				// Gone a whole period round: it looks exactly as it did a
+				// period ago (the next copy is where the first one was), so
+				// jump back, unseen, to keep the numbers small
+				whenFinished(track, "transitionend", function () {
+					if (moved < belt.plan.period) return;
+
+					moved -= belt.plan.period;
+					track.classList.remove("stepping");
+					track.style.transform = "translateX(" + (belt.plan.margin - moved) + "px)";
+					void track.offsetWidth;
+				});
+			}, STEP_EVERY_MS);
+		}
+
+		// THE ENTRANCE: the Windows 8 sign-in.
+		//
+		// The towers fly in from the right, one after another, and slow
+		// down. When the tiles all fit, they come to rest one Small in from
+		// the left edge. When they don't, the belt is already moving as
+		// they arrive, so instead of stopping they carry on into its drift.
+		// With Simplify animation they just fade in; with reduced motion
+		// they're simply there.
+		function enter() {
+			const beltElement = document.getElementById("belt");
+			const flying = !simplified && !still;
+
+			if (!still) {
+				for (const tile of beltElement.querySelectorAll(".tile")) {
+					const tower = Number(tile.dataset.tower) || 0;
+
+					tile.style.setProperty("--delay", Layout.flyDelay(tower) + "ms");
+
+					if (flying) {
+						tile.style.setProperty("--from", Layout.flyFrom(tower, belt.width, belt.row) + "px");
+					}
+
+					tile.classList.add(flying ? "flying" : "appearing");
+				}
+			}
+
+			beltElement.classList.remove("waiting");
+			startBelt();
+
+			// Once they've all arrived, the entrance comes off the tiles, so
+			// nothing about it lingers (the slowest: the cap on the delay,
+			// plus the slide, with time to spare)
+			setTimeout(function () {
+				for (const tile of beltElement.querySelectorAll(".flying, .appearing")) {
+					tile.classList.remove("flying", "appearing");
+				}
+			}, Layout.FLY_CAP_MS + 2000);
+		}
+
+		// When OmniCore's curtain has lifted (or straight away when there's
+		// no curtain: a reload, or reduced motion). Not inside OmniCore at
+		// all, the signal never comes, so it goes ahead after two seconds.
+		function whenRevealed(run) {
+			let ran = false;
+			const once = function () {
+				if (ran) return;
+				ran = true;
+				run();
+			};
+
+			if (document.documentElement.hasAttribute("data-omnicore-revealed")) {
+				once();
+				return;
+			}
+
+			window.addEventListener("omnicore:revealed", once, { once: true });
+			setTimeout(once, 2000);
+		}
+
 		// ---- refresh --------------------------------------------------
 
 		async function refresh() {
 			// Re-read our own settings first. A change saved in the admin
-			// face normally arrives as a push, but if that push is ever
-			// missed the dashboard would sit on stale settings until
-			// somebody reloaded it by hand. Checking here costs one cheap
-			// request and makes the display self-correcting.
+			// face normally arrives as a push that reloads the page; if that
+			// push was ever missed, this catches it, one cheap request.
 			try {
 				const fresh = await (await fetch("/identity")).json();
-				const before = JSON.stringify(identity.themeConfig || {});
-				const after = JSON.stringify(fresh.themeConfig || {});
+
+				if (layoutKey(fresh) !== layoutKey(identity)) {
+					location.reload();
+					return;
+				}
 
 				identity = fresh;
-
-				if (before !== after) {
-					applyThemeSettings(identity.themeConfig || {});
-
-					// Switching between 3D and flat changes how a tile is
-					// built, so existing tiles have to be discarded rather
-					// than reused
-					for (const [, state] of tiles) {
-						clearTimeout(state.timer);
-						state.element.remove();
-					}
-					tiles.clear();
-					document.getElementById("tiles").innerHTML = "";
-				}
 			} catch (error) {
 				// Couldn't reach OmniCore — carry on with what we have
 			}
 
-			// Every instance is asked at once rather than one after another,
+			// Every widget is asked at once rather than one after another,
 			// so the slowest module doesn't hold up the tiles behind it.
 			//
-			// Instances sized Hidden are still fetched — a wallpaper source
-			// has no tile but very much still has a job.
+			// Hidden ones are still asked — a wallpaper source has no tile
+			// but very much still has a job.
 			const fetched = await Promise.all(
 				identity.instances.map(async function (instance) {
 					const size = sizeOf(instance);
@@ -1397,39 +1796,12 @@
 				})
 			);
 
-			const container = document.getElementById("tiles");
-			const wanted = [];
-
 			for (const result of fetched) {
 				const instance = result.instance;
 				const size = sizeOf(instance);
+				const state = tiles.get(instance.id);
 
-				if (size === "hidden") continue;
-
-				wanted.push(instance.id);
-
-				let state = tiles.get(instance.id);
-
-				if (!state) {
-					const element = makeTile(instance);
-					container.appendChild(element);
-
-					state = {
-						element: element,
-						pages: [],
-						page: 0,
-						blank: true,
-						busy: false,
-						pending: null,
-						timer: null,
-						signature: null
-					};
-
-					tiles.set(instance.id, state);
-				}
-
-				// The size may have changed in settings since the last look
-				state.element.className = "tile " + size;
+				if (size === "hidden" || !state) continue;
 
 				const pages = result.data
 					? paginate(result.data, size)
@@ -1451,15 +1823,6 @@
 				schedulePaging(state);
 			}
 
-			// Drop tiles for instances no longer on this face
-			for (const [id, state] of tiles) {
-				if (wanted.indexOf(id) === -1) {
-					clearTimeout(state.timer);
-					state.element.remove();
-					tiles.delete(id);
-				}
-			}
-
 			// The wallpaper comes out of the same pass rather than a fetch of
 			// its own, so it stays current without any extra requests
 			applyWallpaper(fetched);
@@ -1470,19 +1833,46 @@
 		async function start() {
 			identity = await (await fetch("/identity")).json();
 
-			// The face's title is cosmetic and may be blank, which means no
-			// heading at all. Its name is for the admin, not the display.
-			const heading = document.getElementById("face-title");
-
-			if (identity.title) {
-				heading.textContent = identity.title;
-			} else {
-				heading.style.display = "none";
-			}
+			// The face's title has a place in the Roof once the Roof is
+			// designed; until then it isn't shown.
 
 			// OmniCore hands us our own settings, already resolved against
 			// the defaults we declared in settings.json
 			applyThemeSettings(identity.themeConfig || {});
+
+			for (const instance of identity.instances) {
+				tiles.set(instance.id, newState(instance));
+			}
+
+			// The tiles are laid out straight away, blank, so they can fly
+			// in as soon as the face has faded in; what they show arrives
+			// with the first refresh, a moment later
+			layOut();
+			whenRevealed(enter);
+
+			// Leaving: the tiles fade out inside OmniCore's curtain, and
+			// come back if the page stays after all
+			const beltElement = document.getElementById("belt");
+
+			window.addEventListener("omnicore:leaving", function () {
+				beltElement.classList.add("leaving");
+			});
+
+			window.addEventListener("omnicore:stayed", function () {
+				beltElement.classList.remove("leaving");
+			});
+
+			// A new screen size: the rows are a new height, so lay it all
+			// out again (once the resizing has stopped) and set it going
+			let resizing = null;
+
+			window.addEventListener("resize", function () {
+				clearTimeout(resizing);
+				resizing = setTimeout(function () {
+					layOut();
+					if (!beltElement.classList.contains("waiting")) startBelt();
+				}, 250);
+			});
 
 			await refresh();
 
@@ -1494,4 +1884,5 @@
 		start();
 	</script>
 </body>
+
 </html>

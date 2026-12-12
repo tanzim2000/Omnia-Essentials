@@ -1,0 +1,6 @@
+{
+	"name": "Tessera",
+	"description": "Live tiles on a moving belt, inspired by the Windows 8 Start screen",
+	"complete-description": "Live tiles in the four Metro sizes, Small, Medium, Wide and Large, laid out column by column on a belt that runs from one edge of the screen to the other, inspired by the Windows 8 Start screen. Pick how many rows the belt has and every tile grows or shrinks to fill it. When the face opens, the columns fly in from the right like the Windows 8 sign-in; when there are more tiles than fit, they never stop, drifting slowly by in an endless loop at the Auto Scroll Speed you choose.\n\nEach size has its own layout rather than one shape scaled up. When a module sends more than a tile can show at once, its content pages through with an animation rather than being cut off: Depth Swivel, Prism Roll, or a sliding card. When a module names where its data came from, Wide and Large tiles show it in small type at the foot, and Medium tiles give it a page of its own.\n\nWindows is a trademark of Microsoft. Tessera isn't made or endorsed by Microsoft.",
+	"screenshots": []
+}

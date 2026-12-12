@@ -1,0 +1,19 @@
+{
+	"settings": [
+		{
+			"key": "size",
+			"label": "Tile size",
+			"type": "select",
+			"options": [
+				"Hidden",
+				"Small",
+				"Medium",
+				"Wide",
+				"Large"
+			],
+			"default": "Wide",
+			"hiddenValue": "Hidden",
+			"help": "How much room this gets on the belt, counted in Small tiles: Small 1 x 1, Medium 2 x 2, Wide 4 x 2, Large 4 x 4. Hidden keeps the module running without putting it on screen."
+		}
+	]
+}

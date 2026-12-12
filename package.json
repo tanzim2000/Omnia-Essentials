@@ -1,0 +1,9 @@
+{
+	"name": "omnia-essentials",
+	"private": true,
+	"description": "Omnia's own modules and themes",
+	"license": "0BSD",
+	"scripts": {
+		"test": "node test/run.js"
+	}
+}

@@ -18,12 +18,31 @@
 			"help": "The tile colour, as Windows 8 let you pick"
 		},
 		{
-			"key": "tileSize",
-			"label": "Tile size",
+			"key": "rows",
+			"label": "Rows",
 			"type": "select",
-			"options": ["Compact", "Normal", "Large", "Huge"],
-			"default": "Normal",
-			"help": "Smaller tiles fit more on a big screen; larger ones read better from across a room"
+			"options": [
+				"4",
+				"5",
+				"6",
+				"7",
+				"8",
+				"9"
+			],
+			"default": "6",
+			"help": "How many Small tiles fit from top to bottom. Fewer rows make every tile bigger; more fit more on the screen."
+		},
+		{
+			"key": "autoScrollSpeed",
+			"label": "Auto Scroll Speed",
+			"type": "slider",
+			"labels": [
+				"Slower",
+				"Slow",
+				"Fast"
+			],
+			"default": 50,
+			"help": "How fast the tiles drift by when there are more than fit on the screen"
 		},
 		{
 			"key": "gentleMotion",
@@ -37,13 +56,17 @@
 			"label": "Simplify animation",
 			"type": "boolean",
 			"default": false,
-			"help": "Replaces the tumbling 3D tiles with a flat card sliding in from the side. For anyone who finds rotating motion uncomfortable."
+			"help": "No tumbling 3D: a flat card slides in instead, tiles fade in rather than fly, and a full belt moves a screen at a time instead of drifting."
 		},
 		{
 			"key": "background",
 			"label": "Background",
 			"type": "select",
-			"options": ["Solid colour", "Gradient", "Wallpaper"],
+			"options": [
+				"Solid colour",
+				"Gradient",
+				"Wallpaper"
+			],
 			"default": "Solid colour"
 		},
 		{
@@ -51,14 +74,23 @@
 			"label": "Colour",
 			"type": "color",
 			"default": "#1d1d1d",
-			"showWhen": { "key": "background", "equals": ["Solid colour", "Gradient"] }
+			"showWhen": {
+				"key": "background",
+				"equals": [
+					"Solid colour",
+					"Gradient"
+				]
+			}
 		},
 		{
 			"key": "backgroundColor2",
 			"label": "Gradient ends at",
 			"type": "color",
 			"default": "#3a3a3a",
-			"showWhen": { "key": "background", "equals": "Gradient" }
+			"showWhen": {
+				"key": "background",
+				"equals": "Gradient"
+			}
 		},
 		{
 			"key": "wallpaper",
@@ -66,7 +98,10 @@
 			"type": "instance",
 			"provides": "background",
 			"default": "",
-			"showWhen": { "key": "background", "equals": "Wallpaper" },
+			"showWhen": {
+				"key": "background",
+				"equals": "Wallpaper"
+			},
 			"help": "Only modules that can supply a picture are listed"
 		}
 	]
