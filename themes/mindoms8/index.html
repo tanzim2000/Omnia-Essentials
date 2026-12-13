@@ -778,6 +778,12 @@
 		// Flat sliding cards instead of tumbling 3D
 		let simplified = false;
 
+		// The small copy of this face on its theme page in Settings (OmniCore
+		// marks it). Unreadable at that size, so the tiles are only their
+		// colour and size there, and no module is asked for anything but
+		// the wallpaper: what shows is what the settings change.
+		const preview = document.documentElement.hasAttribute("data-omnicore-preview");
+
 		// The device asks for less movement
 		const still = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
@@ -892,9 +898,9 @@
 		function paintTiles() {
 			let colour = accent;
 
-			if (wallpaper.colours && tileChoice === "Wallpaper's vivid colour") {
+			if (wallpaper.colours && tileChoice === "Vivid") {
 				colour = wallpaper.colours.vivid;
-			} else if (wallpaper.colours && tileChoice === "Wallpaper's overall colour") {
+			} else if (wallpaper.colours && tileChoice === "Overall") {
 				colour = wallpaper.colours.overall;
 			}
 
@@ -1977,8 +1983,17 @@
 			//
 			// Hidden ones are still asked — a wallpaper source has no tile
 			// but very much still has a job.
+			//
+			// In the preview, only the wallpaper is asked for: the tiles
+			// stay blank there.
+			const wanted = preview
+				? identity.instances.filter(function (instance) {
+					return instance.id === (identity.themeConfig || {}).wallpaper;
+				})
+				: identity.instances;
+
 			const fetched = await Promise.all(
-				identity.instances.map(async function (instance) {
+				wanted.map(async function (instance) {
 					const size = sizeOf(instance);
 
 					// Ask for as much as this size can actually show. The

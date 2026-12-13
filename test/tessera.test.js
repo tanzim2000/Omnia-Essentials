@@ -255,9 +255,14 @@ test("settings.json: Rows 4 to 9 and Auto Scroll Speed; no Tile size for the who
 
 	assert.ok(!byKey.tileSize, "replaced by Rows");
 
+	// In three boxes on the face's theme page, the accents as colour chips
+	assert.deepEqual([...new Set(settings.map((field) => field.group))], ["Tiles", "Background", "Motion"]);
+	assert.deepEqual(Object.keys(byKey.accent.swatches), byKey.accent.options, "a colour for every accent");
+	assert.equal(byKey.accent.swatches.Blue, "#0078d7");
+
 	// The tile colour from the wallpaper, and its brightness: only with a
 	// wallpaper
-	assert.deepEqual(byKey.tileColour.options, ["Accent", "Wallpaper's vivid colour", "Wallpaper's overall colour"]);
+	assert.deepEqual(byKey.tileColour.options, ["Accent", "Vivid", "Overall"]);
 	assert.equal(byKey.tileColour.default, "Accent");
 	assert.equal(byKey.wallpaperBrightness.type, "brightness", "OmniCore's own Picture brightness control");
 	assert.equal(byKey.wallpaperBrightness.default, 0, "Original");
@@ -283,6 +288,7 @@ test("index.html: draws with layout.js, flies in on OmniCore's signal, fades out
 	assert.ok(page.includes('<script src="layout.js"></script>'));
 	assert.ok(page.includes('<script src="colour.js"></script>'));
 	assert.ok(page.includes("window.omniReady()"), "tells OmniCore when it's ready to be seen");
+	assert.ok(page.includes('hasAttribute("data-omnicore-preview")'), "blank tiles in Settings' small copy of the face");
 	assert.ok(page.includes("Layout.gridRows("), "centres an odd belt with an empty last half-row");
 	assert.ok(page.includes("color: var(--tile-text);"), "the tile's text follows its colour");
 	assert.ok(page.includes("filter: brightness(var(--wallpaper-brightness));"));
