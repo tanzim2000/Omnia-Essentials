@@ -784,6 +784,10 @@
 		// the wallpaper: what shows is what the settings change.
 		const preview = document.documentElement.hasAttribute("data-omnicore-preview");
 
+		// There, the settings on that page as they're being changed, before
+		// they're saved (OmniCore's "omnicore:preview-settings"), or null
+		let previewSettings = null;
+
 		// The device asks for less movement
 		const still = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
 
@@ -992,7 +996,13 @@
 		async function applyWallpaper(fetched) {
 			const config = identity.themeConfig || {};
 
+			// Not a wallpaper (any more: the preview in Settings switches
+			// it live): back to the background colour
 			if (config.background !== "Wallpaper" || !config.wallpaper) {
+				for (const old of document.querySelectorAll("#backdrop .wallpaper")) old.remove();
+				wallpaper.url = null;
+				wallpaper.colours = null;
+				paintTiles();
 				return;
 			}
 
@@ -1968,6 +1978,10 @@
 			try {
 				const fresh = await (await fetch("/identity")).json();
 
+				// Shown live in Settings' preview: those settings, not the
+				// saved ones, until the page is left or saved
+				if (previewSettings) fresh.themeConfig = previewSettings;
+
 				if (layoutKey(fresh) !== layoutKey(identity)) {
 					location.reload();
 					return;
@@ -2088,6 +2102,34 @@
 					layOut();
 					if (!beltElement.classList.contains("waiting")) startBelt();
 				}, 250);
+			});
+
+			// The settings page holding the preview copy shows its settings
+			// here as they change. Colours and the wallpaper's brightness
+			// just repaint; the rows, the speed and the motion lay the belt
+			// out again on the spot (no reload, no fly-in); a new wallpaper
+			// source is fetched.
+			window.addEventListener("omnicore:preview-settings", function (event) {
+				const config = event.detail && event.detail.themeConfig;
+				if (!config) return;
+
+				const before = identity.themeConfig || {};
+				const moving = function (each) {
+					return JSON.stringify([each.rows, each.autoScrollSpeed, each.gentleMotion, each.simplifyAnimation]);
+				};
+
+				previewSettings = config;
+				identity = Object.assign({}, identity, { themeConfig: config });
+				applyThemeSettings(config);
+
+				if (moving(before) !== moving(config)) {
+					layOut();
+					if (!beltElement.classList.contains("waiting")) startBelt();
+				}
+
+				if (before.background !== config.background || before.wallpaper !== config.wallpaper) {
+					refresh();
+				}
 			});
 
 			// The first content and the wallpaper, then OmniCore may show

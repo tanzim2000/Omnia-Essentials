@@ -151,6 +151,7 @@ test("the belt loops when they don't, with enough copies never to show an empty 
 		const plan = Layout.beltPlan(columns, 100, viewWidth);
 		assert.equal(plan.looping, true, `${columns} columns on ${viewWidth}`);
 		assert.equal(plan.period, plan.width + plan.spacing);
+		assert.equal(plan.spacing, Layout.gapSize(100), "no seam: where it loops, the gap is any other gap");
 
 		// Wherever it is in its loop (up to a whole period along), the screen
 		// falls inside the copies
@@ -289,6 +290,7 @@ test("index.html: draws with layout.js, flies in on OmniCore's signal, fades out
 	assert.ok(page.includes('<script src="colour.js"></script>'));
 	assert.ok(page.includes("window.omniReady()"), "tells OmniCore when it's ready to be seen");
 	assert.ok(page.includes('hasAttribute("data-omnicore-preview")'), "blank tiles in Settings' small copy of the face");
+	assert.ok(page.includes('addEventListener("omnicore:preview-settings"'), "shows Settings' changes live, before Save");
 	assert.ok(page.includes("Layout.gridRows("), "centres an odd belt with an empty last half-row");
 	assert.ok(page.includes("color: var(--tile-text);"), "the tile's text follows its colour");
 	assert.ok(page.includes("filter: brightness(var(--wallpaper-brightness));"));

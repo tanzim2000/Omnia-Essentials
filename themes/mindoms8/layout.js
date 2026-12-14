@@ -266,8 +266,9 @@
 	//   looping   true when they don't all fit, margins included: then the
 	//             belt moves for good, round and round
 	//   spacing   when looping, the room between the end of the tiles and
-	//             their start coming round again (one Small, the same as
-	//             the margin, so the seam reads like the gap between groups)
+	//             their start coming round again: the same gap as between
+	//             any two tiles, so there's no seam and no end to see. The
+	//             belt simply goes round.
 	//   period    how far the belt moves before it looks the same again
 	//   copies    how many copies of the grid it takes for the screen never
 	//             to show an empty end (1 when it isn't looping)
@@ -276,7 +277,7 @@
 		var width = columns > 0 ? columns * row + (columns - 1) * gap : 0;
 		var margin = row;
 		var looping = width > 0 && width + 2 * margin > viewWidth;
-		var spacing = margin;
+		var spacing = gap;
 		var period = width + spacing;
 
 		// The screen must always fall inside the copies, wherever the belt is
