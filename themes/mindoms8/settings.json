@@ -59,11 +59,13 @@
 			"type": "select",
 			"group": "Background",
 			"options": [
-				"Solid colour",
+				"None",
+				"Solid",
 				"Gradient",
 				"Wallpaper"
 			],
-			"default": "Solid colour"
+			"default": "Solid",
+			"help": "None is black. Solid and Gradient are colours picked here; Wallpaper is a picture, from a widget on this face that can give one, or your own."
 		},
 		{
 			"key": "backgroundColor",
@@ -74,7 +76,7 @@
 			"showWhen": {
 				"key": "background",
 				"equals": [
-					"Solid colour",
+					"Solid",
 					"Gradient"
 				]
 			}
@@ -91,17 +93,42 @@
 			}
 		},
 		{
+			"key": "gradientDirection",
+			"label": "Direction",
+			"type": "direction",
+			"group": "Background",
+			"default": 135,
+			"colours": [
+				"backgroundColor",
+				"backgroundColor2"
+			],
+			"showWhen": {
+				"key": "background",
+				"equals": "Gradient"
+			}
+		},
+		{
 			"key": "wallpaper",
 			"label": "Wallpaper from",
 			"type": "instance",
 			"group": "Background",
 			"provides": "background",
-			"default": "",
+			"picture": "wallpaperPicture",
 			"showWhen": {
 				"key": "background",
 				"equals": "Wallpaper"
 			},
-			"help": "Only modules that can supply a picture are listed"
+			"help": "The widgets on this face that can give a picture, or a picture of your own"
+		},
+		{
+			"key": "wallpaperPicture",
+			"label": "Your picture",
+			"type": "picture",
+			"group": "Background",
+			"showWhen": {
+				"key": "wallpaper",
+				"equals": "picture"
+			}
 		},
 		{
 			"key": "wallpaperBrightness",

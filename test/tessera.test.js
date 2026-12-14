@@ -307,9 +307,58 @@ test("settings.json: Rows 4 to 9 and Auto Scroll Speed; no Tile size for the who
 	assert.equal(byKey.wallpaperBrightness.default, 0, "Original");
 	assert.deepEqual(byKey.wallpaperBrightness.showWhen, { key: "background", equals: "Wallpaper" });
 
-	for (const kept of ["gentleMotion", "simplifyAnimation", "background", "backgroundColor", "backgroundColor2", "wallpaper"]) {
+	for (const kept of ["gentleMotion", "simplifyAnimation", "background", "backgroundColor", "backgroundColor2", "gradientDirection", "wallpaper", "wallpaperPicture"]) {
 		assert.ok(byKey[kept], kept);
 	}
+});
+
+test("settings.json: the background is None, Solid, Gradient (with its direction) or Wallpaper", () => {
+	const settings = json("settings.json").settings;
+	const byKey = Object.fromEntries(settings.map((field) => [field.key, field]));
+
+	assert.deepEqual(byKey.background.options, ["None", "Solid", "Gradient", "Wallpaper"], "None is just black");
+	assert.equal(byKey.background.default, "Solid");
+	assert.deepEqual(byKey.backgroundColor.showWhen, { key: "background", equals: ["Solid", "Gradient"] });
+	assert.deepEqual(byKey.backgroundColor2.showWhen, { key: "background", equals: "Gradient" });
+
+	// Which way the gradient runs: OmniCore's dial, showing its two colours
+	assert.equal(byKey.gradientDirection.type, "direction");
+	assert.equal(byKey.gradientDirection.default, 135, "top left to bottom right");
+	assert.deepEqual(byKey.gradientDirection.colours, ["backgroundColor", "backgroundColor2"]);
+	assert.deepEqual(byKey.gradientDirection.showWhen, { key: "background", equals: "Gradient" });
+
+	// The wallpaper: a widget that can give a picture, or your own, never
+	// None (picking Wallpaper means wanting one)
+	assert.equal(byKey.wallpaper.type, "instance");
+	assert.equal(byKey.wallpaper.provides, "background");
+	assert.equal(byKey.wallpaper.picture, "wallpaperPicture", "Your own picture, and no None");
+	assert.ok(!("default" in byKey.wallpaper), "OmniCore picks the first widget that can, or your own picture");
+	assert.equal(byKey.wallpaperPicture.type, "picture");
+	assert.deepEqual(byKey.wallpaperPicture.showWhen, { key: "wallpaper", equals: "picture" });
+
+	// Wallpaper and the background are one box
+	for (const key of ["background", "backgroundColor", "backgroundColor2", "gradientDirection", "wallpaper", "wallpaperPicture", "wallpaperBrightness"]) {
+		assert.equal(byKey[key].group, "Background", key);
+	}
+	assert.ok(settings.indexOf(byKey.wallpaperPicture) === settings.indexOf(byKey.wallpaper) + 1, "your picture right under where it's chosen");
+});
+
+test("index.html: draws each background, the gradient its way, and your own picture", () => {
+	const page = read("index.html");
+
+	assert.ok(page.includes('const colour = kind === "None" ? "#000000" : config.backgroundColor || "#1d1d1d";'), "None is black");
+	assert.ok(page.includes('"linear-gradient(" + directionOf(config) + "deg, " + colour + ", " + colour2 + ")"'), "the gradient runs the way picked");
+	assert.ok(page.includes('if (config.wallpaper === "picture") {'), "your own picture");
+	assert.ok(page.includes("block = { url: config.wallpaperPicture };"), "from the address OmniCore gives");
+	assert.ok(page.includes("before.wallpaperPicture !== config.wallpaperPicture"), "a new picture shows in Settings' preview straight away");
+
+	// The direction's degrees, as the page works them out
+	const source = page.slice(page.indexOf("function directionOf(config) {"));
+	const directionOf = new Function(source.slice(0, source.indexOf("\n\t\t}") + 4) + "; return directionOf;")();
+	assert.equal(directionOf({}), 135);
+	assert.equal(directionOf({ gradientDirection: 90 }), 90);
+	assert.equal(directionOf({ gradientDirection: -45 }), 315);
+	assert.equal(directionOf({ gradientDirection: "up" }), 135);
 });
 
 test("instance-settings.json: each tile's own size, the four Metro sizes and Hidden", () => {

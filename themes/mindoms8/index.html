@@ -804,7 +804,7 @@
 		// background it's taken from when it isn't Custom
 		let tileChoice = "Custom";
 		let customColour = METRO_BLUE;
-		let backdropColours = { background: "Solid colour", colour: "#1d1d1d", colour2: "#3a3a3a" };
+		let backdropColours = { background: "Solid", colour: "#1d1d1d", colour2: "#3a3a3a" };
 
 		// The wallpaper showing now: its address, and its colours when the
 		// picture could be read ({ vivid, overall }, colour.js pickColours)
@@ -837,8 +837,25 @@
 			return (r * 0.299 + g * 0.587 + b * 0.114) / 255;
 		}
 
+		// Which background: None (black), Solid, Gradient or Wallpaper.
+		// Anything else (an older name, like "Solid colour") is Solid.
+		function backgroundOf(config) {
+			const kind = String(config.background || "Solid");
+			return ["None", "Gradient", "Wallpaper"].indexOf(kind) === -1 ? "Solid" : kind;
+		}
+
+		// The gradient's direction, in degrees the way CSS counts them
+		// (OmniCore's direction setting), 135 (top left to bottom right)
+		// when there's none
+		function directionOf(config) {
+			const degrees = Number(config.gradientDirection);
+			return Number.isFinite(degrees) ? ((Math.round(degrees) % 360) + 360) % 360 : 135;
+		}
+
 		function applyThemeSettings(config) {
-			const colour = config.backgroundColor || "#1d1d1d";
+			const kind = backgroundOf(config);
+			// None is black, with nothing over it
+			const colour = kind === "None" ? "#000000" : config.backgroundColor || "#1d1d1d";
 			const colour2 = config.backgroundColor2 || "#3a3a3a";
 
 			const root = document.documentElement.style;
@@ -846,7 +863,7 @@
 
 			tileChoice = String(config.tileColour || "Custom");
 			customColour = Colour.rgbOf(config.tileCustom) ? config.tileCustom : METRO_BLUE;
-			backdropColours = { background: config.background, colour: colour, colour2: colour2 };
+			backdropColours = { background: kind, colour: colour, colour2: colour2 };
 			paintTiles();
 
 			// Wallpaper brightness: -50 to 50 from OmniCore (Original is 0),
@@ -879,14 +896,17 @@
 			const backdrop = document.getElementById("backdrop");
 
 			backdrop.style.backgroundImage =
-				config.background === "Gradient"
-					? "linear-gradient(160deg, " + colour + ", " + colour2 + ")"
+				kind === "Gradient"
+					? "linear-gradient(" + directionOf(config) + "deg, " + colour + ", " + colour2 + ")"
 					: "";
 
 			// Work out the text colour rather than making it another setting
-			// to get wrong. A wallpaper could be anything, so assume dark.
+			// to get wrong. A wallpaper could be anything, so assume dark; a
+			// gradient goes by its two colours together.
 			const light =
-				config.background === "Wallpaper" ? false : brightness(colour) > 0.6;
+				kind === "Wallpaper" ? false
+					: kind === "Gradient" ? (brightness(colour) + brightness(colour2)) / 2 > 0.6
+						: brightness(colour) > 0.6;
 
 			root.setProperty("--text", light ? "#1a1a1a" : "#ffffff");
 		}
@@ -1002,7 +1022,9 @@
 
 		// The wallpaper comes from whichever instance the user nominated —
 		// any module producing a background can serve the role, and the
-		// module itself has no idea it's being used this way.
+		// module itself has no idea it's being used this way. Or it's a
+		// picture of the user's own ("picture", OmniCore's picture
+		// setting), which OmniCore keeps and serves from this face.
 		//
 		// A new picture is loaded in full before it's shown, so it never
 		// draws in bit by bit, and its colours are read for the tiles. The
@@ -1011,39 +1033,52 @@
 		async function applyWallpaper(fetched) {
 			const config = identity.themeConfig || {};
 
+			function noWallpaper() {
+				for (const old of document.querySelectorAll("#backdrop .wallpaper")) old.remove();
+				wallpaper.url = null;
+				wallpaper.colours = null;
+				paintTiles();
+			}
+
 			// Not a wallpaper (any more: the preview in Settings switches
 			// it live): back to the background colour
-			if (config.background !== "Wallpaper" || !config.wallpaper) {
-				for (const old of document.querySelectorAll("#backdrop .wallpaper")) old.remove();
-				wallpaper.url = null;
-				wallpaper.colours = null;
-				paintTiles();
+			if (backgroundOf(config) !== "Wallpaper" || !config.wallpaper) {
+				noWallpaper();
 				return;
 			}
 
-			const result = fetched.find(function (entry) {
-				return entry.instance.id === config.wallpaper;
-			});
+			let block;
 
-			// Leave whatever is already showing rather than blanking the
-			// screen because one fetch failed
-			if (!result || !result.data) {
-				return;
-			}
+			if (config.wallpaper === "picture") {
+				// A picture of the user's own: none picked yet is the
+				// background colour
+				if (!config.wallpaperPicture) {
+					noWallpaper();
+					return;
+				}
+				block = { url: config.wallpaperPicture };
+			} else {
+				const result = fetched.find(function (entry) {
+					return entry.instance.id === config.wallpaper;
+				});
 
-			const blocks = result.data.content || [];
+				// Leave whatever is already showing rather than blanking the
+				// screen because one fetch failed
+				if (!result || !result.data) {
+					return;
+				}
 
-			const block =
-				blocks.find(function (b) { return b.type === "background" && b.url; }) ||
-				blocks.find(function (b) { return b.type === "image" && b.url; });
+				const blocks = result.data.content || [];
 
-			// No picture any more: back to the background colour
-			if (!block) {
-				for (const old of document.querySelectorAll("#backdrop .wallpaper")) old.remove();
-				wallpaper.url = null;
-				wallpaper.colours = null;
-				paintTiles();
-				return;
+				block =
+					blocks.find(function (b) { return b.type === "background" && b.url; }) ||
+					blocks.find(function (b) { return b.type === "image" && b.url; });
+
+				// No picture any more: back to the background colour
+				if (!block) {
+					noWallpaper();
+					return;
+				}
 			}
 
 			// The same picture as before: nothing to do
@@ -2142,7 +2177,11 @@
 					if (!beltElement.classList.contains("waiting")) startBelt();
 				}
 
-				if (before.background !== config.background || before.wallpaper !== config.wallpaper) {
+				if (
+					before.background !== config.background ||
+					before.wallpaper !== config.wallpaper ||
+					before.wallpaperPicture !== config.wallpaperPicture
+				) {
 					refresh();
 				}
 			});
