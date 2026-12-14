@@ -213,6 +213,37 @@ test("the wallpaper's colours: a few bright pixels can't win, and grey has no vi
 	assert.equal(Colour.pickColours([]), null, "no pixels, no colours");
 });
 
+test("inverted: the other side of the colour wheel, just as strong and as bright", () => {
+	const hsv = (hex) => {
+		const [r, g, b] = Colour.rgbOf(hex).map((v) => v / 255);
+		const most = Math.max(r, g, b);
+		const least = Math.min(r, g, b);
+		return { s: most ? (most - least) / most : 0, v: most };
+	};
+
+	// A blue turns orange, an orange blue, as strong and bright as before
+	assert.equal(Colour.invert("#0078d7"), "#d75f00");
+	assert.equal(Colour.invert(Colour.invert("#0078d7")), "#0078d7", "and back again");
+	for (const hex of ["#0078d7", "#e81123", "#107c10", "#5c2d91"]) {
+		const before = hsv(hex);
+		const after = hsv(Colour.invert(hex));
+		assert.ok(Math.abs(before.s - after.s) < 0.01 && Math.abs(before.v - after.v) < 0.01, hex);
+	}
+
+	// Next to no hue: light and dark swap instead, so a near-black
+	// background doesn't get near-black tiles
+	assert.equal(Colour.invert("#1d1d1d"), "#e2e2e2");
+	assert.equal(Colour.invert("#ffffff"), "#000000");
+	assert.equal(Colour.invert("nonsense"), "nonsense");
+});
+
+test("a background of plain colours: Dominant is them mixed, Vibrant the liveliest", () => {
+	assert.deepEqual(Colour.fromColours(["#1d1d1d"]), { dominant: "#1d1d1d", vibrant: "#1d1d1d" });
+	assert.deepEqual(Colour.fromColours(["#000000", "#0078d7"]), { dominant: "#003c6c", vibrant: "#0078d7" });
+	assert.equal(Colour.fromColours([]), null);
+	assert.equal(Colour.fromColours(["nope"]), null);
+});
+
 test("the text on a tile: white where it reads (3 to 1 at least), black on a pale tile", () => {
 	// Every accent but Teal: white, as Metro drew them (Blue is nearly even
 	// between the two, and stays white)
@@ -256,22 +287,27 @@ test("settings.json: Rows 4 to 9 and Auto Scroll Speed; no Tile size for the who
 
 	assert.ok(!byKey.tileSize, "replaced by Rows");
 
-	// In three boxes on the face's theme page, the accents as colour chips
-	assert.deepEqual([...new Set(settings.map((field) => field.group))], ["Tiles", "Background", "Motion"]);
-	assert.deepEqual(Object.keys(byKey.accent.swatches), byKey.accent.options, "a colour for every accent");
-	assert.equal(byKey.accent.swatches.Blue, "#0078d7");
+	// In four boxes on the face's theme page
+	assert.deepEqual([...new Set(settings.map((field) => field.group))], ["Tile colour", "Rows", "Background", "Motion"]);
 
-	// The tile colour from the wallpaper, and its brightness: only with a
-	// wallpaper
-	assert.deepEqual(byKey.tileColour.options, ["Accent", "Vivid", "Overall"]);
-	assert.equal(byKey.tileColour.default, "Accent");
+	// One setting for the tile colour: from the background, either way
+	// round, or Custom, picked on OmniCore's colour wheel with Windows 8's
+	// accents as quick picks. Windows 8's blue to start with.
+	assert.deepEqual(byKey.tileColour.options, ["Dominant", "Dominant inverted", "Vibrant", "Vibrant inverted", "Custom"]);
+	assert.equal(byKey.tileColour.default, "Custom");
+	assert.equal(byKey.tileCustom.type, "color");
+	assert.equal(byKey.tileCustom.default, "#0078d7");
+	assert.deepEqual(byKey.tileCustom.showWhen, { key: "tileColour", equals: "Custom" });
+	assert.equal(Object.keys(byKey.tileCustom.swatches).length, 8);
+	assert.equal(byKey.tileCustom.swatches.Teal, "#00b294");
+	assert.ok(!byKey.accent, "Accent is gone: one tile colour setting");
+
+	// The wallpaper's brightness: only with a wallpaper
 	assert.equal(byKey.wallpaperBrightness.type, "brightness", "OmniCore's own Picture brightness control");
 	assert.equal(byKey.wallpaperBrightness.default, 0, "Original");
-	for (const shownWithAWallpaper of [byKey.tileColour, byKey.wallpaperBrightness]) {
-		assert.deepEqual(shownWithAWallpaper.showWhen, { key: "background", equals: "Wallpaper" });
-	}
+	assert.deepEqual(byKey.wallpaperBrightness.showWhen, { key: "background", equals: "Wallpaper" });
 
-	for (const kept of ["accent", "gentleMotion", "simplifyAnimation", "background", "backgroundColor", "backgroundColor2", "wallpaper"]) {
+	for (const kept of ["gentleMotion", "simplifyAnimation", "background", "backgroundColor", "backgroundColor2", "wallpaper"]) {
 		assert.ok(byKey[kept], kept);
 	}
 });

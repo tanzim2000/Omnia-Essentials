@@ -154,6 +154,57 @@
 		return { overall: overall, vivid: vivid };
 	}
 
+	// A colour from hue (0 to 360), saturation and brightness (0 to 1)
+	function rgbFromHsv(h, s, v) {
+		var c = v * s;
+		var x = c * (1 - Math.abs(((h / 60) % 2) - 1));
+		var m = v - c;
+		var rgb = h < 60 ? [c, x, 0] : h < 120 ? [x, c, 0] : h < 180 ? [0, c, x] : h < 240 ? [0, x, c] : h < 300 ? [x, 0, c] : [c, 0, x];
+		return [(rgb[0] + m) * 255, (rgb[1] + m) * 255, (rgb[2] + m) * 255];
+	}
+
+	// The INVERTED colour: the other side of the colour wheel, just as
+	// strong and as bright (a dark blue becomes a dark orange), not a
+	// photo negative, which turns dark colours into washed-out pastels. A
+	// colour with next to no hue (a grey, black, white) has no other side,
+	// so its light and dark swap instead: a near-black background gets
+	// near-white tiles rather than the same near-black ones.
+	function invert(hex) {
+		var rgb = rgbOf(hex);
+		if (!rgb) return hex;
+
+		var hsv = hsvFromRgb(rgb[0], rgb[1], rgb[2]);
+
+		if (hsv.s < 0.12) {
+			var flipped = rgbFromHsv(hsv.h, hsv.s, 1 - hsv.v);
+			return hexOf(flipped[0], flipped[1], flipped[2]);
+		}
+
+		var turned = rgbFromHsv((hsv.h + 180) % 360, hsv.s, hsv.v);
+		return hexOf(turned[0], turned[1], turned[2]);
+	}
+
+	// A background made of plain colours (one, or a gradient's two) as a
+	// wallpaper's colours are given: { dominant, vibrant }. Dominant is
+	// them mixed evenly, Vibrant the most saturated and bright of them.
+	// Null when there are none.
+	function fromColours(colours) {
+		var usable = (colours || []).map(rgbOf).filter(Boolean);
+		if (!usable.length) return null;
+
+		var mixed = [0, 1, 2].map(function (part) {
+			return usable.reduce(function (sum, rgb) { return sum + rgb[part]; }, 0) / usable.length;
+		});
+
+		var vibrant = usable.slice().sort(function (a, b) {
+			var first = hsvFromRgb(a[0], a[1], a[2]);
+			var second = hsvFromRgb(b[0], b[1], b[2]);
+			return second.s * second.v - first.s * first.v;
+		})[0];
+
+		return { dominant: hexOf(mixed[0], mixed[1], mixed[2]), vibrant: hexOf(vibrant[0], vibrant[1], vibrant[2]) };
+	}
+
 	// How bright a colour looks, 0 (black) to 1 (white), as WCAG counts it
 	function luminance(hex) {
 		var rgb = rgbOf(hex);
@@ -183,6 +234,8 @@
 		hexOf: hexOf,
 		rgbOf: rgbOf,
 		pickColours: pickColours,
+		invert: invert,
+		fromColours: fromColours,
 		luminance: luminance,
 		textFor: textFor
 	};

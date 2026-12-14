@@ -1,20 +1,26 @@
 {
 	"settings": [
 		{
-			"key": "accent",
-			"label": "Accent colour",
+			"key": "tileColour",
+			"label": "Tile colour",
 			"type": "select",
-			"group": "Tiles",
+			"group": "Tile colour",
 			"options": [
-				"Blue",
-				"Teal",
-				"Green",
-				"Orange",
-				"Red",
-				"Purple",
-				"Magenta",
-				"Slate"
+				"Dominant",
+				"Dominant inverted",
+				"Vibrant",
+				"Vibrant inverted",
+				"Custom"
 			],
+			"default": "Custom",
+			"help": "Dominant and Vibrant come from the background, picked the way OmniCore picks them on its Appearance tab: from the wallpaper, or from the background's colours. Inverted takes the other side of the colour wheel, just as bright. The text on the tiles turns black or white, whichever reads better."
+		},
+		{
+			"key": "tileCustom",
+			"label": "Custom colour",
+			"type": "color",
+			"group": "Tile colour",
+			"default": "#0078d7",
 			"swatches": {
 				"Blue": "#0078d7",
 				"Teal": "#00b294",
@@ -25,31 +31,17 @@
 				"Magenta": "#b4009e",
 				"Slate": "#515c6b"
 			},
-			"default": "Blue",
-			"help": "The tile colour, as Windows 8 let you pick. Also used when the tile colour comes from a wallpaper that can't be read."
-		},
-		{
-			"key": "tileColour",
-			"label": "Tile colour",
-			"type": "select",
-			"group": "Tiles",
-			"options": [
-				"Accent",
-				"Vivid",
-				"Overall"
-			],
-			"default": "Accent",
 			"showWhen": {
-				"key": "background",
-				"equals": "Wallpaper"
+				"key": "tileColour",
+				"equals": "Custom"
 			},
-			"help": "Vivid and Overall come from the wallpaper, picked the way OmniCore picks Vibrant and Dominant on its Appearance tab, and change with it. The text on the tiles turns black or white, whichever reads better."
+			"help": "Windows 8's own accents are the quick picks"
 		},
 		{
 			"key": "rows",
 			"label": "Rows",
 			"type": "select",
-			"group": "Tiles",
+			"group": "Rows",
 			"options": [
 				"4",
 				"5",

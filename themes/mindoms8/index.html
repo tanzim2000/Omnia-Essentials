@@ -748,17 +748,10 @@
 			large: { richness: 100, perPage: 10, lead: null, rows: 10, cols: 2 }
 		};
 
-		// The accent colours Windows 8 actually offered
-		const ACCENTS = {
-			Blue: "#0078d7",
-			Teal: "#00b294",
-			Green: "#107c10",
-			Orange: "#d83b01",
-			Red: "#e81123",
-			Purple: "#5c2d91",
-			Magenta: "#b4009e",
-			Slate: "#515c6b"
-		};
+		// Windows 8's own blue, the tiles' colour until one is picked. The
+		// eight accents Windows 8 offered are the quick picks in OmniCore's
+		// colour wheel for Custom (settings.json).
+		const METRO_BLUE = "#0078d7";
 
 		// Tiles shouldn't all turn at once — a grid where everything moves
 		// together looks mechanical. Each tile picks its own interval in
@@ -806,11 +799,12 @@
 		let belt = null;
 		let stepTimer = null;
 
-		// The tile colour: the accent picked, and where the colour comes
-		// from (Tile colour: the accent, or the wallpaper's vivid or overall
-		// colour)
-		let accent = ACCENTS.Blue;
-		let tileChoice = "Accent";
+		// The tile colour: where it comes from (Tile colour: Dominant or
+		// Vibrant, either inverted, or Custom), the custom colour, and the
+		// background it's taken from when it isn't Custom
+		let tileChoice = "Custom";
+		let customColour = METRO_BLUE;
+		let backdropColours = { background: "Solid colour", colour: "#1d1d1d", colour2: "#3a3a3a" };
 
 		// The wallpaper showing now: its address, and its colours when the
 		// picture could be read ({ vivid, overall }, colour.js pickColours)
@@ -850,8 +844,9 @@
 			const root = document.documentElement.style;
 			root.setProperty("--bg", colour);
 
-			accent = ACCENTS[config.accent] || ACCENTS.Blue;
-			tileChoice = config.background === "Wallpaper" ? String(config.tileColour || "Accent") : "Accent";
+			tileChoice = String(config.tileColour || "Custom");
+			customColour = Colour.rgbOf(config.tileCustom) ? config.tileCustom : METRO_BLUE;
+			backdropColours = { background: config.background, colour: colour, colour2: colour2 };
 			paintTiles();
 
 			// Wallpaper brightness: -50 to 50 from OmniCore (Original is 0),
@@ -896,16 +891,36 @@
 			root.setProperty("--text", light ? "#1a1a1a" : "#ffffff");
 		}
 
-		// The tiles' colour, and the text on them. The accent, unless Tile
-		// colour takes it from the wallpaper and the wallpaper's colours
-		// could be read; then black or white text, whichever reads better.
-		function paintTiles() {
-			let colour = accent;
+		// The background's own colours, for a tile colour taken from it:
+		// { dominant, vibrant }. A wallpaper's, picked from the picture
+		// (colour.js pickColours, once it's loaded and could be read), or
+		// the background colour's, or the gradient's two. Null when there
+		// are none yet.
+		function backgroundColours() {
+			if (backdropColours.background === "Wallpaper") {
+				return wallpaper.colours
+					? { dominant: wallpaper.colours.overall, vibrant: wallpaper.colours.vivid }
+					: null;
+			}
 
-			if (wallpaper.colours && tileChoice === "Vivid") {
-				colour = wallpaper.colours.vivid;
-			} else if (wallpaper.colours && tileChoice === "Overall") {
-				colour = wallpaper.colours.overall;
+			const colours = backdropColours.background === "Gradient"
+				? [backdropColours.colour, backdropColours.colour2]
+				: [backdropColours.colour];
+
+			return Colour.fromColours(colours);
+		}
+
+		// The tiles' colour, and the text on them: Custom, or Dominant or
+		// Vibrant from the background, either of them inverted (the other
+		// side of the colour wheel); then black or white text, whichever
+		// reads better. Custom's colour until the background's are known.
+		function paintTiles() {
+			let colour = customColour;
+			const from = tileChoice === "Custom" ? null : backgroundColours();
+
+			if (from) {
+				const base = tileChoice.indexOf("Vibrant") === 0 ? from.vibrant : from.dominant;
+				colour = / inverted$/.test(tileChoice) ? Colour.invert(base) : base;
 			}
 
 			const root = document.documentElement.style;
@@ -916,7 +931,7 @@
 		// Load a picture. Asked for with CORS first, so its pixels can be
 		// read for its colours (Bing's pictures allow it); a picture whose
 		// server doesn't allow that is loaded again plainly, to show, and
-		// the tiles keep the accent. Resolves to { picture, readable }, or
+		// the tiles keep Custom's colour. Resolves to { picture, readable }, or
 		// null when it can't be loaded at all.
 		function loadPicture(url) {
 			function load(cors) {
