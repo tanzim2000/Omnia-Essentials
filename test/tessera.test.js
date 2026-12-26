@@ -361,11 +361,30 @@ test("index.html: draws each background, the gradient its way, and your own pict
 	assert.equal(directionOf({ gradientDirection: "up" }), 135);
 });
 
-test("instance-settings.json: each tile's own size, the four Metro sizes and Hidden", () => {
-	const [size] = json("instance-settings.json").settings;
-	assert.equal(size.key, "size");
-	assert.deepEqual(size.options, ["Hidden", "Small", "Medium", "Wide", "Large"]);
-	assert.equal(size.hiddenValue, "Hidden");
+test("editor.json: the four Metro sizes, hiding and rearranging, rows from the Rows setting", () => {
+	const editor = json("editor.json");
+	assert.equal(editor.layout, "tiles");
+	assert.deepEqual(editor.tiles, { flow: "columns", rows: { fromSetting: "rows" } });
+	assert.deepEqual(editor.sizes.map((size) => [size.name, size.span, size.fits, size.fetches]), [
+		["Small", [1, 1], 1, undefined],
+		["Medium", [2, 2], 3, "all"],
+		["Wide", [4, 2], 5, "all"],
+		["Large", [4, 4], 10, "all"]
+	], "Small shows and fetches one; the rest page through everything");
+	assert.equal(editor.defaultSize, "Wide");
+	assert.equal(editor.hide, true, "Hidden is its own setting, not a size");
+	assert.equal(editor.order, true);
+	assert.ok(json("settings.json").settings.some((field) => field.key === "rows"), "the setting tiles.rows names is there");
+	assert.ok(!fs.existsSync(path.join(THEME, "instance-settings.json")), "instance-settings.json is gone (OmniCore 2.1.0)");
+});
+
+test("layout.js takes each size's room from editor.json, so the editor and the belt agree", () => {
+	assert.deepEqual(Layout.SPANS, { small: { w: 1, h: 1 }, medium: { w: 2, h: 2 }, wide: { w: 4, h: 2 }, large: { w: 4, h: 4 } });
+	const fits = Layout.useEditor({ sizes: [{ name: "Tiny", span: [1, 1], fits: 2 }] });
+	assert.deepEqual(Layout.SPANS, { tiny: { w: 1, h: 1 } });
+	assert.deepEqual(fits, { tiny: 2 });
+	Layout.useEditor(json("editor.json"));
+	assert.ok(!/var SPANS = \{\s*small/.test(read("layout.js")), "no sizes of its own");
 });
 
 test("index.html: draws with layout.js, flies in on OmniCore's signal, fades out on leaving", () => {
@@ -392,16 +411,15 @@ test("index.html: draws with layout.js, flies in on OmniCore's signal, fades out
 	assert.doesNotThrow(() => new vm.Script(scripts[scripts.length - 1].replace(/<\/?script>/g, "")));
 });
 
-test("index.html: asks each size for a count of pieces, never a richness (OmniCore 2.1.0)", () => {
+test("index.html: reads editor.json first, never says a count, and hidden is its own setting (OmniCore 2.1.0)", () => {
 	const html = read("index.html");
-	assert.ok(html.includes('"/api/" + instance.id + "?count=" + count'), "the request names a count");
-	assert.ok(!/richness/i.test(html), "no richness anywhere");
-	// Small asks for one, because one is all it shows; the rest ask for
-	// everything, to page through
-	assert.ok(html.includes('small: { count: 1, perPage: 1'));
-	for (const size of ["medium", "wide", "large"]) {
-		assert.ok(new RegExp(size + ': \\{ count: "all", perPage').test(html), size + " asks for all");
-	}
+	assert.ok(html.includes('useEditor(await (await fetch("editor.json")).json())'), "the sizes come from editor.json, before anything is laid out");
+	const start = html.slice(html.indexOf("async function start()"));
+	assert.ok(start.indexOf('fetch("editor.json")') < start.indexOf('fetch("/identity")'), "in start(), before /identity");
+	assert.ok(html.includes('fetch("/api/" + instance.id)'), "OmniCore works out the count");
+	assert.ok(!/\?count=|richness/i.test(html), "no count or richness from the page");
+	assert.ok(html.includes("if (config.hidden === true) return \"hidden\";"));
+	assert.ok(html.includes("SIZES[name].perPage = fits[name]"), "how many show at once is editor.json's fits");
 });
 
 test("the old windows8 folder is gone", () => {

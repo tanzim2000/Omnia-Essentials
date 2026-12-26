@@ -18,6 +18,11 @@
 //
 //   Small 1 x 1    Medium 2 x 2    Wide 4 x 2    Large 4 x 4
 //
+// Those come from editor.json, the file OmniCore draws the face editor from
+// (OmniCore 2.1.0), so the editor and the belt can never disagree. In Node
+// it's read when this file loads; in the browser the page reads it and
+// hands it over (useEditor) before laying anything out.
+//
 // The gap between tiles is a seventh of a row, Metro's own proportion (a
 // 10px gap to a 70px tile), so the whole grid grows and shrinks together
 // and always fills the belt from top to bottom.
@@ -49,13 +54,25 @@
 	// The gap is a seventh of a row (10px to 70px)
 	var GAP_SHARE = 1 / 7;
 
-	// Each size, in Smalls: wide, tall
-	var SPANS = {
-		small: { w: 1, h: 1 },
-		medium: { w: 2, h: 2 },
-		wide: { w: 4, h: 2 },
-		large: { w: 4, h: 4 }
-	};
+	// Each size, in Smalls: wide, tall, by its name in lower case
+	// ("small"). Filled from editor.json by useEditor().
+	var SPANS = {};
+
+	// Take each size's span from editor.json's sizes. Also hands back how
+	// many pieces each size shows at once (`fits`), by the same names, for
+	// the page's paging.
+	function useEditor(editor) {
+		var fits = {};
+		for (var key in SPANS) delete SPANS[key];
+
+		((editor && editor.sizes) || []).forEach(function (size) {
+			var name = String(size.name).toLowerCase();
+			SPANS[name] = { w: size.span[0], h: size.span[1] };
+			fits[name] = size.fits;
+		});
+
+		return fits;
+	}
 
 	// The fly-in (the Windows 8 sign-in, timed as Microsoft's own animation
 	// library timed it, WinJS.UI.Animation.enterPage): each tower 83ms after
@@ -331,6 +348,7 @@
 		ROWS_MAX: ROWS_MAX,
 		ROWS_STANDARD: ROWS_STANDARD,
 		SPANS: SPANS,
+		useEditor: useEditor,
 		FLY_STEP_MS: FLY_STEP_MS,
 		FLY_CAP_MS: FLY_CAP_MS,
 		rowsOf: rowsOf,
@@ -345,6 +363,8 @@
 	};
 
 	if (typeof module === "object" && module.exports) {
+		// In Node (the tests), editor.json sits beside this file
+		useEditor(require("./editor.json"));
 		module.exports = api;
 	} else {
 		root.TesseraLayout = api;

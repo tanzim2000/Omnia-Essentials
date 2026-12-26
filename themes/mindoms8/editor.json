@@ -1,0 +1,16 @@
+{
+	"layout": "tiles",
+	"tiles": {
+		"flow": "columns",
+		"rows": { "fromSetting": "rows" }
+	},
+	"sizes": [
+		{ "name": "Small", "span": [1, 1], "fits": 1 },
+		{ "name": "Medium", "span": [2, 2], "fits": 3, "fetches": "all" },
+		{ "name": "Wide", "span": [4, 2], "fits": 5, "fetches": "all" },
+		{ "name": "Large", "span": [4, 4], "fits": 10, "fetches": "all" }
+	],
+	"defaultSize": "Wide",
+	"hide": true,
+	"order": true
+}

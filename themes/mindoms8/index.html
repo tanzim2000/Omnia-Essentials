@@ -723,11 +723,13 @@
 		// Tessera. layout.js (loaded above) works out where everything goes;
 		// this page draws it, keeps it up to date, and moves it.
 		//
-		// The sizes this theme offers, and how many pieces each one asks a
-		// module for (`count`: a number, or "all"; OmniCore 2.1.0). The
-		// module decides what a piece is; this is the theme's judgement
-		// about how much room each size really has. `perPage` is for mixed
-		// content.
+		// The sizes this theme offers. Their names, their room on the belt,
+		// how many pieces each shows at once and how many OmniCore asks a
+		// module for are all in editor.json (OmniCore 2.1.0), the file
+		// OmniCore draws the face editor from; start() reads it before
+		// anything is laid out. `perPage`, for mixed content, comes from its
+		// `fits`. OmniCore works out each widget's count from its size
+		// itself, so the page never says one.
 		//
 		// The rest describes how a module that sends nothing but pairs is
 		// laid out, the case Metro was built around:
@@ -737,17 +739,26 @@
 		//   rows   rows on a detail page, after the prism roll
 		//   cols   columns on a detail page
 		//
-		// Every size above small asks for everything, because the prism roll
-		// can page through however much arrives. Small asks for one, because
-		// one is all it will ever show. How much room each size takes on the
-		// belt is layout.js's SPANS.
+		// Every size above small fetches everything (editor.json), because
+		// the prism roll can page through however much arrives. Small
+		// fetches one, because one is all it will ever show. A hidden widget
+		// isn't on the belt at all.
 		const SIZES = {
-			hidden: { count: 0, perPage: 0 },
-			small: { count: 1, perPage: 1, lead: 0, rows: 0, cols: 1 },
-			medium: { count: "all", perPage: 3, lead: 1, rows: 5, cols: 1 },
-			wide: { count: "all", perPage: 5, lead: 2, rows: 5, cols: 2 },
-			large: { count: "all", perPage: 10, lead: null, rows: 10, cols: 2 }
+			hidden: { perPage: 0 },
+			small: { perPage: 1, lead: 0, rows: 0, cols: 1 },
+			medium: { perPage: 3, lead: 1, rows: 5, cols: 1 },
+			wide: { perPage: 5, lead: 2, rows: 5, cols: 2 },
+			large: { perPage: 10, lead: null, rows: 10, cols: 2 }
 		};
+
+		// editor.json's sizes: how many pieces show at once becomes each
+		// size's perPage, and layout.js takes each one's room on the belt
+		function useEditor(editor) {
+			const fits = Layout.useEditor(editor);
+			for (const name of Object.keys(fits)) {
+				if (SIZES[name]) SIZES[name].perPage = fits[name];
+			}
+		}
 
 		// Windows 8's own blue, the tiles' colour until one is picked. The
 		// eight accents Windows 8 offered are the quick picks in OmniCore's
@@ -1472,9 +1483,14 @@
 
 		// The size comes from this widget's theme settings, chosen on its
 		// settings page. The theme reads it; it never sets it.
+		// A widget's size, as SIZES names it: "hidden" when it's hidden
+		// (OmniCore 2.1.0: hiding is its own setting, not a size), else its
+		// size in lower case, Wide when it's one this page doesn't know
 		function sizeOf(instance) {
-			const chosen = String((instance.themeConfig || {}).size || "").toLowerCase();
-			return SIZES[chosen] ? chosen : "wide";
+			const config = instance.themeConfig || {};
+			if (config.hidden === true) return "hidden";
+			const chosen = String(config.size || "").toLowerCase();
+			return SIZES[chosen] && chosen !== "hidden" ? chosen : "wide";
 		}
 
 		// What's tracked for one widget
@@ -2059,17 +2075,11 @@
 
 			const fetched = await Promise.all(
 				wanted.map(async function (instance) {
-					const size = sizeOf(instance);
-
-					// Ask for as many pieces as this size can show (or all of
-					// them, to page through). The module decides what a
-					// piece is for its content.
-					const count = SIZES[size].count || 1;
-
+					// OmniCore asks the module for as many pieces as this
+					// widget's size fetches (editor.json); the module decides
+					// what a piece is for its content
 					try {
-						const response = await fetch(
-							"/api/" + instance.id + "?count=" + count
-						);
+						const response = await fetch("/api/" + instance.id);
 						if (!response.ok) throw new Error();
 						return { instance: instance, data: await response.json() };
 					} catch (error) {
@@ -2113,6 +2123,15 @@
 		// ---- start ----------------------------------------------------
 
 		async function start() {
+			// The sizes first (editor.json): nothing can be laid out
+			// without them. A page that can't read it keeps going with no
+			// sizes rather than not at all.
+			try {
+				useEditor(await (await fetch("editor.json")).json());
+			} catch (error) {
+				useEditor(null);
+			}
+
 			identity = await (await fetch("/identity")).json();
 
 			// The face's title has a place in the Roof once the Roof is
