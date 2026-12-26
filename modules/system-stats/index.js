@@ -5,12 +5,12 @@
 // It never renders anything and never touches routing — the theme decides
 // how this looks, OmniCore decides where it lives.
 //
-// RICHNESS
+// HOW MUCH IT SENDS
 //
 // Five distinct facts rather than a list of rows, so which of them matter
-// is a setting rather than a decision made here. Whatever the user puts at
-// the top of "Info order" survives the smallest tile; the rest appear as
-// the tile grows.
+// is a setting rather than a decision made here. It sends the top of the
+// user's "Info order", as many as OmniCore's `count` says there's room
+// for: whatever is first survives the smallest tile.
 
 const os = require("os");
 
@@ -69,7 +69,7 @@ function cpuUsage() {
 	});
 }
 
-module.exports = async function systemStats(config, richness, omni) {
+module.exports = async function systemStats(config, count, omni) {
 	const usedMemory = os.totalmem() - os.freemem();
 	const cpu = await cpuUsage();
 
@@ -88,7 +88,11 @@ module.exports = async function systemStats(config, richness, omni) {
 		"Cores": String(os.cpus().length)
 	};
 
-	const showing = omni.visible(config.fieldOrder, richness);
+	// The top of the user's order, as many as there's room for (count is a
+	// number, or Infinity for all of them). OmniCore has already put the
+	// stored order right against the declared list.
+	const order = Array.isArray(config.fieldOrder) ? config.fieldOrder : [];
+	const showing = order.slice(0, count);
 
 		const content = showing
 		.map((name, position) => {

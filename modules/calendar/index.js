@@ -513,7 +513,7 @@ function problem(reason) {
 	};
 }
 
-module.exports = async function calendar(config, richness, omni) {
+module.exports = async function calendar(config, count, omni) {
 	if (!config.url) {
 		return problem("No feed set");
 	}
@@ -565,10 +565,12 @@ module.exports = async function calendar(config, richness, omni) {
 		})
 		.sort((a, b) => comparableStart(a.start) - comparableStart(b.start));
 
-	// RICHNESS
+	// HOW MUCH IT SENDS
 	//
-	// Genuinely unused, on purpose — same as World Clock. This module's
-	// only job is saying what events exist. The theme knows the device's
+	// Every event in the window, whatever `count` says, on purpose: as the
+	// module's author decides for a list (see core/priority.js), this one
+	// is one piece, capped by its own "how far ahead" setting rather than
+	// by a count. This module's only job is saying what events exist. The theme knows the device's
 	// own date and decides what a day, a week or a month looks like, and
 	// which of these actually get drawn. Trimming the list here would
 	// just be second-guessing that.

@@ -55,11 +55,6 @@ function fakeOmni(answer) {
 			if (reply) return { data: reply, stale: false };
 			return { data: null, stale: false, status: 0 };
 		},
-		// The same arithmetic as OmniCore's core/priority.js
-		share(total, richness) {
-			if (!total) return 0;
-			return Math.max(1, Math.min(total, Math.round((richness / 100) * total)));
-		},
 		storage: {
 			read: () => JSON.parse(JSON.stringify(saved)),
 			write: (data) => {
@@ -141,7 +136,7 @@ test("Environment Canada's nearest place to Regina is Regina", () => {
 
 test("Open-Meteo: an older answer still makes a tile, named after the place, with its credit", async () => {
 	const omni = fakeOmni(() => "open-meteo-regina.json");
-	const tile = await weather(settings({ location: REGINA }), 95, omni);
+	const tile = await weather(settings({ location: REGINA }), Infinity, omni);
 
 	assert.equal(tile.title, "Regina");
 	assert.equal(tile["data-source"], "Weather data by Open-Meteo.com");
@@ -155,8 +150,8 @@ test("Open-Meteo: an older answer still makes a tile, named after the place, wit
 
 test("Fahrenheit and mph: every number follows the units picked", async () => {
 	const omni = fakeOmni(() => "open-meteo-regina.json");
-	const metric = pairs(await weather(settings({ location: REGINA }), 95, omni));
-	const us = pairs(await weather(settings({ location: REGINA, units: "Fahrenheit", windUnits: "mph" }), 95, omni));
+	const metric = pairs(await weather(settings({ location: REGINA }), Infinity, omni));
+	const us = pairs(await weather(settings({ location: REGINA, units: "Fahrenheit", windUnits: "mph" }), Infinity, omni));
 
 	assert.match(metric.Temperature, /°C$/);
 	assert.match(us.Temperature, /°F$/);
@@ -166,8 +161,8 @@ test("Fahrenheit and mph: every number follows the units picked", async () => {
 
 test("wind on Automatic follows the temperature, as the older Weather did", async () => {
 	const omni = fakeOmni(() => "open-meteo-regina.json");
-	const fahrenheit = pairs(await weather(settings({ location: REGINA, units: "Fahrenheit" }), 95, omni));
-	const forced = pairs(await weather(settings({ location: REGINA, units: "Fahrenheit", windUnits: "km/h" }), 95, omni));
+	const fahrenheit = pairs(await weather(settings({ location: REGINA, units: "Fahrenheit" }), Infinity, omni));
+	const forced = pairs(await weather(settings({ location: REGINA, units: "Fahrenheit", windUnits: "km/h" }), Infinity, omni));
 
 	assert.equal(settings({}).windUnits, "Automatic");
 	assert.match(fahrenheit.Wind, /mph/);
@@ -177,14 +172,14 @@ test("wind on Automatic follows the temperature, as the older Weather did", asyn
 test("a small tile shows only the top of the user's order", async () => {
 	const omni = fakeOmni(() => "open-meteo-regina.json");
 	const config = settings({ location: REGINA, fieldOrder: ["Condition", "Temperature", "Humidity"] });
-	const tile = await weather(config, 10, omni);
+	const tile = await weather(config, 1, omni);
 
 	assert.equal(tile.content.length, 1);
 	assert.equal(tile.content[0].label, "Condition");
 });
 
 test("no location: the tile says so", async () => {
-	const tile = await weather(settings({ location: null }), 50, fakeOmni(() => null));
+	const tile = await weather(settings({ location: null }), Infinity, fakeOmni(() => null));
 
 	assert.equal(tile.content[1].value, "No location");
 	assert.ok(!JSON.stringify(tile).includes("\u2014"));
@@ -200,7 +195,7 @@ function ecAnswers(url) {
 test("Environment Canada: Regina's reading, wind chill as feels like, the next high and low", async () => {
 	const omni = fakeOmni(ecAnswers);
 	const config = settings({ location: REGINA, source: "Environment Canada", alertLevel: "Every alert" });
-	const tile = await weather(config, 95, omni);
+	const tile = await weather(config, Infinity, omni);
 	const shown = pairs(tile);
 
 	assert.equal(tile["data-source"], "Based on Environment and Climate Change Canada data");
@@ -210,7 +205,7 @@ test("Environment Canada: Regina's reading, wind chill as feels like, the next h
 	assert.equal(shown.Alert, "Special weather statement");
 	assert.equal(tile.content[2].label, "Alert");
 
-	const all = pairs(await weather(Object.assign({}, config, { ecOrder: ["Feels like", "High / low", "Wind", "Pressure", "Dew point", "Humidity"] }), 95, omni));
+	const all = pairs(await weather(Object.assign({}, config, { ecOrder: ["Feels like", "High / low", "Wind", "Pressure", "Dew point", "Humidity"] }), Infinity, omni));
 	assert.equal(all["Feels like"], "-2°C");
 	assert.equal(all["High / low"], "3°C / -1°C");
 	assert.equal(all.Wind, "17 km/h NE");
@@ -223,7 +218,7 @@ test("Environment Canada: Regina's reading, wind chill as feels like, the next h
 
 test("Environment Canada outside Canada says what it covers, without asking anyone", async () => {
 	const omni = fakeOmni(() => null);
-	const tile = await weather(settings({ location: OSLO, source: "Environment Canada" }), 50, omni);
+	const tile = await weather(settings({ location: OSLO, source: "Environment Canada" }), Infinity, omni);
 
 	assert.equal(tile.content[1].value, "Covers Canada only");
 	assert.equal(omni.calls.length, 0);
@@ -231,7 +226,7 @@ test("Environment Canada outside Canada says what it covers, without asking anyo
 
 test("Environment Canada: a place with no station reading asks the next nearest", async () => {
 	const omni = fakeOmni(ecAnswers);
-	const tile = await weather(settings({ location: FORT_ERIE, source: "Environment Canada" }), 95, omni);
+	const tile = await weather(settings({ location: FORT_ERIE, source: "Environment Canada" }), Infinity, omni);
 
 	assert.ok(omni.calls.length >= 2, "asked for another place's reading");
 	assert.ok(omni.calls[0].url.includes("/items/on-12?"));
@@ -314,7 +309,7 @@ test("MET Norway: Oslo's forecast in words, wind in km/h", async () => {
 		source: "MET Norway",
 		metOrder: ["Temperature", "Condition", "Feels like", "Wind", "High / low", "Alert"]
 	});
-	const tile = await weather(config, 95, omni);
+	const tile = await weather(config, Infinity, omni);
 	const shown = pairs(tile);
 
 	assert.equal(tile["data-source"], "Weather data from MET Norway");
@@ -343,7 +338,7 @@ test("MET Norway's condition codes, in words", () => {
 });
 
 test("MET Norway: outside Norway says what it covers", async () => {
-	const tile = await weather(settings({ location: REGINA, source: "MET Norway" }), 50, fakeOmni(() => null));
+	const tile = await weather(settings({ location: REGINA, source: "MET Norway" }), Infinity, fakeOmni(() => null));
 	assert.equal(tile.content[1].value, "Covers Norway only");
 });
 
@@ -385,7 +380,7 @@ test("US National Weather Service: the station's reading, the forecast's high an
 		windUnits: "mph",
 		nwsOrder: ["Temperature", "Condition", "High / low", "Wind", "Feels like", "Visibility"]
 	});
-	const shown = pairs(await weather(config, 95, omni));
+	const shown = pairs(await weather(config, Infinity, omni));
 
 	// 24°C, 80°F high, 56°F low (Fahrenheit there and back)
 	assert.equal(shown.Temperature, "75°F");
@@ -403,7 +398,7 @@ test("US National Weather Service: the station's reading, the forecast's high an
 
 test("US National Weather Service outside the US: its own 404 says so", async () => {
 	const omni = fakeOmni((url) => (url.includes("/points/") ? { status: 404 } : null));
-	const tile = await weather(settings({ location: REGINA, source: "US National Weather Service" }), 50, omni);
+	const tile = await weather(settings({ location: REGINA, source: "US National Weather Service" }), Infinity, omni);
 
 	assert.equal(tile.content[1].value, "Covers the US only");
 });
@@ -461,7 +456,7 @@ test("OpenWeatherMap: the documented answer makes a tile, wind from m/s", async 
 		owmKey: "abc123",
 		owmOrder: ["Temperature", "Condition", "High / low", "Wind", "Precipitation chance", "Visibility"]
 	});
-	const tile = await weather(config, 95, omni);
+	const tile = await weather(config, Infinity, omni);
 	const shown = pairs(tile);
 
 	assert.equal(tile["data-source"], "Weather data by OpenWeather");
@@ -474,7 +469,7 @@ test("OpenWeatherMap: the documented answer makes a tile, wind from m/s", async 
 });
 
 test("OpenWeatherMap: no key, and a wrong key, each say so", async () => {
-	const noKey = await weather(settings({ location: REGINA, source: "OpenWeatherMap" }), 50, fakeOmni(() => null));
+	const noKey = await weather(settings({ location: REGINA, source: "OpenWeatherMap" }), Infinity, fakeOmni(() => null));
 	assert.equal(noKey.content[1].value, "No API key");
 
 	const wrong = await weather(
@@ -502,7 +497,7 @@ test("Google Weather: Regina, with Google's own credit line", async () => {
 		googleKey: "key-1",
 		googleOrder: ["Temperature", "Condition", "Feels like", "High / low", "Wind", "UV index"]
 	});
-	const tile = await weather(config, 95, omni);
+	const tile = await weather(config, Infinity, omni);
 	const shown = pairs(tile);
 
 	assert.equal(tile["data-source"], "Source: Includes weather data from Google");

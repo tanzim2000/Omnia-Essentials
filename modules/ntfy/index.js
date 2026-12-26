@@ -415,8 +415,8 @@ function makeOpener(server, since) {
 // ---------------------------------------------------------------------
 // The background half
 
-module.exports = async function ntfy(config, richness, omni) {
-	return tile(config, richness, omni);
+module.exports = async function ntfy(config, count, omni) {
+	return tile(config, count, omni);
 };
 
 module.exports.start = async function start(config, omni) {
@@ -581,7 +581,7 @@ module.exports.stop = async function stop(handle) {
 // ---------------------------------------------------------------------
 // The tile
 
-function tile(config, richness, omni) {
+function tile(config, count, omni) {
 	const server = readServer(config.server);
 	const topic = String(config.topic || "").trim();
 	const name = tileName(config);
@@ -642,7 +642,7 @@ function tile(config, richness, omni) {
 	// Only the last KEEP are remembered. If every one of those is still
 	// inside the window, there may well have been more before them, so
 	// the count says so rather than passing a floor off as the total.
-	const count = inWindow.length >= KEEP ? KEEP + "+" : String(inWindow.length);
+	const announced = inWindow.length >= KEEP ? KEEP + "+" : String(inWindow.length);
 
 	// Still showing what it last had, but say so -- old numbers shouldn't
 	// pass for a live connection
@@ -652,7 +652,7 @@ function tile(config, richness, omni) {
 		type: "pair",
 		emphasis: "primary",
 		label: "Announcements" + (windowed.label ? ", " + windowed.label : "") + offline,
-		value: count
+		value: announced
 	};
 
 	const when = {
@@ -667,12 +667,13 @@ function tile(config, richness, omni) {
 		value: latest ? PRIORITY_NAMES[latest.priority] || "Default" : "—"
 	};
 
-	// RICHNESS
+	// HOW MUCH IT SENDS
 	//
-	// Two levels. The count leads at every size. With the least room
-	// there's space for one more fact, and how urgent beats how long ago.
-	// With any more room than that, all three, in the order above.
-	const content = richness < 30 ? [howMany, priority] : [howMany, when, priority];
+	// As many of the three as OmniCore's `count` says there's room for (a
+	// number, or Infinity for all). How many leads at every size; with
+	// room for one more, how urgent beats how long ago; with room for all
+	// three, they go in the order above.
+	const content = count >= 3 ? [howMany, when, priority] : count === 2 ? [howMany, priority] : [howMany];
 
 	return {
 		// The "Tile name" setting names the tile, so several ntfy tiles side

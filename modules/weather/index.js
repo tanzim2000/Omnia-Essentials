@@ -16,15 +16,15 @@
 // So the tile never knows where its numbers came from, and adding a
 // source means adding one file and one line to SOURCES below.
 //
-// RICHNESS
+// HOW MUCH IT SENDS
 //
 // Each source has its own "Info order" setting, because each can show a
 // different set of things (only some have alerts, or a dew point). The
-// user drags it into the order they care about, and the tile shows the
-// top of it: one piece on the smallest tile, more as it gets bigger, and
-// all of them when a theme asks for everything (richness 100). Anything
-// a source can't give right now (no alert in force, a station that
-// didn't report wind) is skipped without taking a slot.
+// user drags it into the order they care about, and the tile gets the
+// top of it: as many pieces as OmniCore's `count` says there's room for
+// (everything, when the theme asks for all). Anything a source can't give
+// right now (no alert in force, a station that didn't report wind) is
+// skipped without taking a place.
 //
 // ALERTS
 //
@@ -151,7 +151,7 @@ function piecesOf(readings, units, alerts) {
 	};
 }
 
-module.exports = async function weather(config, richness, omni) {
+module.exports = async function weather(config, count, omni) {
 	const title = label(config) || "Weather";
 
 	// OmniCore resolves the location before this runs. Null means there's
@@ -186,11 +186,11 @@ module.exports = async function weather(config, richness, omni) {
 	const pieces = piecesOf(result.readings, common.unitsOf(config), alerts);
 
 	// The user's order for this source, minus anything not there right
-	// now, then as many as the tile has room for
+	// now, then as many as the tile has room for (count is a number, or
+	// Infinity for all of them)
 	const order = (config[ORDER_KEYS[source.name]] || source.fields).filter((name) => pieces[name] !== undefined);
-	const room = omni.share(order.length, richness);
 
-	const content = order.slice(0, room).map((name, position) => {
+	const content = order.slice(0, count).map((name, position) => {
 		// Always the name and the value, separately: a theme decides
 		// whether to show the name. Position in the user's order is
 		// importance, so the first is the one to read from across a room.

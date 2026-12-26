@@ -723,10 +723,11 @@
 		// Tessera. layout.js (loaded above) works out where everything goes;
 		// this page draws it, keeps it up to date, and moves it.
 		//
-		// The sizes this theme offers, and how much content each one asks a
-		// module for. The richness scale belongs to the MODULE — it decides
-		// what 10 means versus 95 — and this is the theme's judgement about
-		// how much room each size really has. `perPage` is for mixed content.
+		// The sizes this theme offers, and how many pieces each one asks a
+		// module for (`count`: a number, or "all"; OmniCore 2.1.0). The
+		// module decides what a piece is; this is the theme's judgement
+		// about how much room each size really has. `perPage` is for mixed
+		// content.
 		//
 		// The rest describes how a module that sends nothing but pairs is
 		// laid out, the case Metro was built around:
@@ -741,11 +742,11 @@
 		// one is all it will ever show. How much room each size takes on the
 		// belt is layout.js's SPANS.
 		const SIZES = {
-			hidden: { richness: 0, perPage: 0 },
-			small: { richness: 10, perPage: 1, lead: 0, rows: 0, cols: 1 },
-			medium: { richness: 100, perPage: 3, lead: 1, rows: 5, cols: 1 },
-			wide: { richness: 100, perPage: 5, lead: 2, rows: 5, cols: 2 },
-			large: { richness: 100, perPage: 10, lead: null, rows: 10, cols: 2 }
+			hidden: { count: 0, perPage: 0 },
+			small: { count: 1, perPage: 1, lead: 0, rows: 0, cols: 1 },
+			medium: { count: "all", perPage: 3, lead: 1, rows: 5, cols: 1 },
+			wide: { count: "all", perPage: 5, lead: 2, rows: 5, cols: 2 },
+			large: { count: "all", perPage: 10, lead: null, rows: 10, cols: 2 }
 		};
 
 		// Windows 8's own blue, the tiles' colour until one is picked. The
@@ -1346,7 +1347,7 @@
 		}
 
 		// Split a module's blocks into faces this tile can show one at a
-		// time. A module honouring richness should mostly come back with
+		// time. A module honouring its count should mostly come back with
 		// one page's worth — but if it sends more, we page through it
 		// rather than silently dropping the rest.
 		function contentPages(data, size) {
@@ -1430,7 +1431,7 @@
 				escapeHtml(instance.label || instance.module) + "</div>";
 		}
 
-		// Richness should mean a module returns roughly what fits, but a
+		// A count should mean a module returns roughly what fits, but a
 		// module can send anything. This drops what still doesn't fit so
 		// nothing overflows a face, whatever arrives.
 		function trimToFit(face) {
@@ -2060,13 +2061,14 @@
 				wanted.map(async function (instance) {
 					const size = sizeOf(instance);
 
-					// Ask for as much as this size can actually show. The
-					// module decides what that number means for its content.
-					const richness = SIZES[size].richness || 1;
+					// Ask for as many pieces as this size can show (or all of
+					// them, to page through). The module decides what a
+					// piece is for its content.
+					const count = SIZES[size].count || 1;
 
 					try {
 						const response = await fetch(
-							"/api/" + instance.id + "?richness=" + richness
+							"/api/" + instance.id + "?count=" + count
 						);
 						if (!response.ok) throw new Error();
 						return { instance: instance, data: await response.json() };

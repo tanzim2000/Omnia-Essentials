@@ -392,6 +392,18 @@ test("index.html: draws with layout.js, flies in on OmniCore's signal, fades out
 	assert.doesNotThrow(() => new vm.Script(scripts[scripts.length - 1].replace(/<\/?script>/g, "")));
 });
 
+test("index.html: asks each size for a count of pieces, never a richness (OmniCore 2.1.0)", () => {
+	const html = read("index.html");
+	assert.ok(html.includes('"/api/" + instance.id + "?count=" + count'), "the request names a count");
+	assert.ok(!/richness/i.test(html), "no richness anywhere");
+	// Small asks for one, because one is all it shows; the rest ask for
+	// everything, to page through
+	assert.ok(html.includes('small: { count: 1, perPage: 1'));
+	for (const size of ["medium", "wide", "large"]) {
+		assert.ok(new RegExp(size + ': \\{ count: "all", perPage').test(html), size + " asks for all");
+	}
+});
+
 test("the old windows8 folder is gone", () => {
 	assert.ok(!fs.existsSync(path.join(__dirname, "..", "themes", "windows8")));
 });

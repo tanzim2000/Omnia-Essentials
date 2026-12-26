@@ -134,15 +134,14 @@ async function timezoneOf(clock, machineZone, omni) {
 	return timezone ? { timezone } : { problem: "Not reachable" };
 }
 
-// How many clocks fit at this richness. A dual or multi clock asked for
-// very little room still shows its first clock rather than squeezing in
-// all of them; more room shows more, one step per quarter.
-function clocksThatFit(total, richness) {
-	const room = Math.ceil((Number(richness) || 50) / 25);
-	return Math.max(1, Math.min(total, room));
+// How many clocks fit: one per piece the count allows (a number, or
+// Infinity for all). A dual or multi clock asked for very little room
+// still shows its first clock rather than none.
+function clocksThatFit(total, count) {
+	return Math.max(1, Math.min(total, count));
 }
 
-module.exports = async function worldClock(config, richness, omni) {
+module.exports = async function worldClock(config, count, omni) {
 	// OmniCore's own reading of "now", never Date() called directly: one
 	// place decides what instant it is. This machine's own time zone
 	// comes back with it.
@@ -180,7 +179,7 @@ module.exports = async function worldClock(config, richness, omni) {
 	// Two or more: each clock is its place's name, then its time. A clock
 	// that can't be shown says why in place of its time, and the others
 	// still show.
-	const shown = clocks.slice(0, clocksThatFit(clocks.length, richness));
+	const shown = clocks.slice(0, clocksThatFit(clocks.length, count));
 	const results = await Promise.all(
 		shown.map((clock) => timezoneOf(clock, now.timezone, omni))
 	);

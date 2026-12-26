@@ -5,12 +5,13 @@
 // reliable than shelling out to `df` and parsing its text output, since
 // df's formatting differs between systems.
 //
-// RICHNESS
+// HOW MUCH IT SENDS
 //
 // Like the weather module, this one has a handful of distinct facts rather
 // than a list of rows, so which of them matter is a setting rather than a
-// decision made here. Whatever the user puts at the top of "Info order"
-// survives the smallest tile; the rest appear as the tile grows.
+// decision made here. It sends the top of the user's "Info order", as many
+// as OmniCore's `count` says there's room for: whatever is first survives
+// the smallest tile.
 
 const fs = require("fs");
 
@@ -24,7 +25,7 @@ function formatBytes(bytes) {
 	return gb.toFixed(1) + " GB";
 }
 
-module.exports = async function diskSpace(config, richness, omni) {
+module.exports = async function diskSpace(config, count, omni) {
 	try {
 		const stats = await fs.promises.statfs(config.path);
 
@@ -53,7 +54,11 @@ module.exports = async function diskSpace(config, richness, omni) {
 			"Path": config.path
 		};
 
-		const showing = omni.visible(config.fieldOrder, richness);
+		// The top of the user's order, as many as there's room for (count
+		// is a number, or Infinity for all of them). OmniCore has already
+		// put the stored order right against the declared list.
+		const order = Array.isArray(config.fieldOrder) ? config.fieldOrder : [];
+		const showing = order.slice(0, count);
 
 		const content = showing
 			.map((name, position) => {

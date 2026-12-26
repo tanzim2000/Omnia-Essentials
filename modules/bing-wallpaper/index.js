@@ -20,7 +20,7 @@ const MARKETS = {
 	"Germany": "de-DE"
 };
 
-module.exports = async function bingWallpaper(config, richness, omni) {
+module.exports = async function bingWallpaper(config, count, omni) {
 	const market = MARKETS[config.market] || "en-CA";
 	const url = ENDPOINT + "&mkt=" + encodeURIComponent(market);
 
@@ -49,23 +49,20 @@ module.exports = async function bingWallpaper(config, richness, omni) {
 	// a background is for the page behind everything, an image is content
 	// for this module's own tile. A theme honours whichever it wants.
 	//
-	// RICHNESS
+	// HOW MUCH IT SENDS
 	//
-	// This module has the shallowest scale of any of them — two steps —
-	// and that is the right number rather than a shortcut. The background
-	// is page-level, so it costs a tile nothing and is always sent. The
-	// picture itself is the content. The only real question is whether
-	// there is room for Bing's copyright line, which is long enough to
-	// swamp a small tile and is the first thing worth dropping.
-	//
-	// More steps would mean inventing distinctions this module doesn't
-	// have. Two well-chosen steps beat twenty arbitrary ones.
+	// Two pieces, and that is the right number rather than a shortcut.
+	// The background is page-level, so it costs a tile nothing and is
+	// always sent with the picture, which is the content and piece 1.
+	// Piece 2 is Bing's copyright line, long enough to swamp a small tile
+	// and the first thing worth dropping, so it needs a count of 2 or
+	// more (or all).
 	const content = [
 		{ type: "background", url: picture },
 		{ type: "image", url: picture, alt: image.copyright || "", fit: "cover" }
 	];
 
-	if (richness >= 50 && image.copyright) {
+	if (count >= 2 && image.copyright) {
 		content.push({
 			type: "text",
 			emphasis: "secondary",

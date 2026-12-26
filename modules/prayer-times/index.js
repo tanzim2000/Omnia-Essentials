@@ -1,9 +1,10 @@
 // modules/prayer-times/index.js
 // Prayer times from the Aladhan API. Free, no key required.
 //
-// RICHNESS
+// HOW MUCH IT SENDS
 //
-// One next-up prayer at the smallest size, growing to all five at the
+// Its pieces, as many as OmniCore's `count` says there's room for: one
+// next-up prayer at the smallest size, growing to all five at the
 // largest — but which five, and in what order, is worked out fresh every
 // call rather than fixed. The list always starts at whichever prayer is
 // actually next and cascades forward through the day, wrapping past
@@ -11,10 +12,10 @@
 // that's where the calendar day happens to start is a small tile lying
 // about what's actually coming up.
 //
-//    1-24    the next prayer's time, nothing else
-//   25-49    that time, and which prayer it is
-//   50-79    the above, plus the two prayers after it
-//   80-100   the above, plus the whole rotation -- all five, next-first
+//   1        the next prayer's time
+//   2        which prayer it is
+//   3 to 6   one more prayer each, in the order they come -- all five,
+//            next-first, with 6 or more (or all)
 
 // Aladhan identifies calculation methods by number. We store the readable
 // name in settings and map it here, so the admin page shows words rather
@@ -98,7 +99,7 @@ function problem(reason) {
 	};
 }
 
-module.exports = async function prayerTimes(config, richness, omni) {
+module.exports = async function prayerTimes(config, count, omni) {
 	// OmniCore resolves the location setting before we see it. Null means
 	// there's no location to work with — either location services are off,
 	// or detection failed and nothing was set by hand.
@@ -162,7 +163,7 @@ module.exports = async function prayerTimes(config, richness, omni) {
 	const nextAt = wrapped ? 0 : upcomingAt;
 
 	// The next time is the one thing worth seeing from across a room, so it
-	// leads at every richness
+	// leads at every size
 	const content = [
 		{
 			type: "text",
@@ -171,7 +172,7 @@ module.exports = async function prayerTimes(config, richness, omni) {
 		}
 	];
 
-	if (richness >= 25) {
+	if (count >= 2) {
 		content.push({
 			type: "text",
 			emphasis: "secondary",
@@ -179,9 +180,9 @@ module.exports = async function prayerTimes(config, richness, omni) {
 		});
 	}
 
-	// How many MORE prayers to show beyond the leading one, scaling with
-	// richness -- 0, 2, or 4, for a total of 1, 3, or 5 shown.
-	const extra = richness >= 80 ? 4 : richness >= 50 ? 2 : 0;
+	// How many MORE prayers to show beyond the leading one: whatever the
+	// count leaves after the time and its name, up to the other four
+	const extra = Math.min(4, Math.max(0, count - 2));
 
 	// Always the same five names, just rotated to start at whichever is
 	// actually next -- never the fixed Fajr-first order this used to show

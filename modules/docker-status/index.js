@@ -5,6 +5,15 @@
 // Docker exposes a REST API over a unix socket rather than a network port,
 // so we talk to it with Node's built-in http module pointed at that socket.
 // No library needed.
+//
+// HOW MUCH IT SENDS
+//
+// Its pieces, most important first, as many as OmniCore's `count` says
+// there's room for:
+//
+//   1        how many containers are running
+//   2        "of N running"
+//   3 on     one row per container, running ones first
 
 const http = require("http");
 
@@ -48,7 +57,7 @@ function containerName(container) {
 	return raw.replace(/^\//, "");
 }
 
-module.exports = async function dockerStatus(config, richness, omni) {
+module.exports = async function dockerStatus(config, count, omni) {
 	try {
 		// all=true so we see stopped containers too, not just running ones
 		const containers = await dockerRequest(
@@ -64,16 +73,15 @@ module.exports = async function dockerStatus(config, richness, omni) {
 			...containers.filter((c) => c.State !== "running")
 		];
 
-		// RICHNESS
-		//
 		// Every row is the same kind of thing — one container — so there is
-		// nothing for a user to reorder. Richness just decides how many of
-		// them fit. The running count leads at every size.
+		// nothing for a user to reorder. The count says how many pieces
+		// fit (a number, or Infinity for all); the running count leads at
+		// every size.
 		const content = [
 			{ type: "text", emphasis: "primary", value: String(running.length) }
 		];
 
-		if (richness >= 25) {
+		if (count >= 2) {
 			content.push({
 				type: "text",
 				emphasis: "secondary",
@@ -81,9 +89,10 @@ module.exports = async function dockerStatus(config, richness, omni) {
 			});
 		}
 
-		// minimum 0: a tile with room only for the count shows only the
-		// count rather than one arbitrary container
-		const room = omni.share(sorted.length, richness, { minimum: 0 });
+		// What's left after those two goes to the containers. A tile with
+		// room only for the count shows only the count, rather than one
+		// arbitrary container.
+		const room = Math.max(0, count - 2);
 
 		for (const container of sorted.slice(0, room)) {
 			content.push({
