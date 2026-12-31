@@ -8,9 +8,10 @@
 // HOW MUCH IT SENDS
 //
 // Five distinct facts rather than a list of rows, so which of them matter
-// is a setting rather than a decision made here. It sends the top of the
-// user's "Info order", as many as OmniCore's `count` says there's room
-// for: whatever is first survives the smallest tile.
+// is a setting rather than a decision made here. Its pieces are the five
+// readings, each a pair, said in its Info order (settings.json). It sends
+// the top of the user's order, as many as OmniCore's `count` (the widget's
+// share of them) comes to: whatever is first survives the smallest widget.
 
 const os = require("os");
 
@@ -88,9 +89,8 @@ module.exports = async function systemStats(config, count, omni) {
 		"Cores": String(os.cpus().length)
 	};
 
-	// The top of the user's order, as many as there's room for (count is a
-	// number, or Infinity for all of them). OmniCore has already put the
-	// stored order right against the declared list.
+	// The top of the user's order, as many as the count says. OmniCore has
+	// already put the stored order right against the declared list.
 	const order = Array.isArray(config.fieldOrder) ? config.fieldOrder : [];
 	const showing = order.slice(0, count);
 

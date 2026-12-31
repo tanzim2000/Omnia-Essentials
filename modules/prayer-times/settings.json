@@ -35,6 +35,18 @@
 			"default": "12-hour"
 		},
 		{
+			"key": "pieceOrder",
+			"label": "Info order",
+			"type": "priority",
+			"options": [
+				{ "name": "Next time", "type": "text" },
+				{ "name": "Next prayer", "type": "text" },
+				{ "name": "Later prayers", "type": "pair", "upTo": 4 }
+			],
+			"default": ["Next time", "Next prayer", "Later prayers"],
+			"help": "What matters most to you. The top one shows even on the smallest widget: the next prayer's time, which prayer it is, or the ones after it."
+		},
+		{
 			"key": "refreshMinutes",
 			"label": "Refresh every",
 			"type": "number",

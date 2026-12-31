@@ -1,9 +1,9 @@
 // modules/bing-wallpaper/index.js
 // Bing's picture of the day.
 //
-// Returns an image block. It has no idea whether a theme will show it as a
-// wallpaper, a tile background, or not at all — that's the theme's and the
-// user's decision, not this module's.
+// Returns a background and an image block. It has no idea whether a theme
+// will show it as a wallpaper, a tile background, or not at all: that's
+// the theme's and the user's decision, not this module's.
 
 const ENDPOINT = "https://www.bing.com/HPImageArchive.aspx?format=js&idx=0&n=1";
 
@@ -19,6 +19,14 @@ const MARKETS = {
 	"Japan": "ja-JP",
 	"Germany": "de-DE"
 };
+
+// The pieces to send: the ones OmniCore names, or, on its own, the top of
+// the user's order as far as the count goes
+function wanted(config, count, omni) {
+	if (Array.isArray(omni.pieces)) return omni.pieces;
+	const order = Array.isArray(config.pieceOrder) ? config.pieceOrder : ["Wallpaper", "Picture", "Copyright"];
+	return order.slice(0, count);
+}
 
 module.exports = async function bingWallpaper(config, count, omni) {
 	const market = MARKETS[config.market] || "en-CA";
@@ -45,30 +53,23 @@ module.exports = async function bingWallpaper(config, count, omni) {
 	// Bing gives a path, not a full address
 	const picture = "https://www.bing.com" + image.url;
 
-	// Two blocks for the same picture, saying two different things:
-	// a background is for the page behind everything, an image is content
-	// for this module's own tile. A theme honours whichever it wants.
-	//
 	// HOW MUCH IT SENDS
 	//
-	// Two pieces, and that is the right number rather than a shortcut.
-	// The background is page-level, so it costs a tile nothing and is
-	// always sent with the picture, which is the content and piece 1.
-	// Piece 2 is Bing's copyright line, long enough to swamp a small tile
-	// and the first thing worth dropping, so it needs a count of 2 or
-	// more (or all).
-	const content = [
-		{ type: "background", url: picture },
-		{ type: "image", url: picture, alt: image.copyright || "", fit: "cover" }
-	];
+	// Three pieces, said in its Info order (settings.json): the wallpaper,
+	// a background for the page behind everything; the picture, an image
+	// for the widget's own tile; and Bing's copyright line, long enough to
+	// swamp a small tile. The same picture twice, saying two different
+	// things, and a theme honours whichever it wants. OmniCore hands over
+	// the ones the widget's size covers, in the user's order (omni.pieces).
+	const block = {
+		Wallpaper: () => ({ type: "background", url: picture }),
+		Picture: () => ({ type: "image", url: picture, alt: image.copyright || "", fit: "cover" }),
+		Copyright: () => image.copyright ? { type: "text", emphasis: "secondary", value: image.copyright } : null
+	};
 
-	if (count >= 2 && image.copyright) {
-		content.push({
-			type: "text",
-			emphasis: "secondary",
-			value: image.copyright
-		});
-	}
+	const content = wanted(config, count, omni)
+		.map((name) => (block[name] ? block[name]() : null))
+		.filter(Boolean);
 
 	return {
 		title: "Wallpaper",

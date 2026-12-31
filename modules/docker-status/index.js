@@ -8,12 +8,16 @@
 //
 // HOW MUCH IT SENDS
 //
-// Its pieces, most important first, as many as OmniCore's `count` says
-// there's room for:
+// Its pieces, said in its Info order (settings.json), in the order the
+// user puts them:
 //
-//   1        how many containers are running
-//   2        "of N running"
-//   3 on     one row per container, running ones first
+//   Running      how many containers are running
+//   Out of       "of N running"
+//   Containers   one row per container, running ones first: a list, up
+//                to the "Most containers" setting
+//
+// OmniCore hands over the ones the widget's size covers (omni.pieces), a
+// row of Containers for each time it's named.
 
 const http = require("http");
 
@@ -57,6 +61,18 @@ function containerName(container) {
 	return raw.replace(/^\//, "");
 }
 
+// Without OmniCore naming them: the user's order, Containers as many
+// times as the setting allows, as far as the count goes
+function ownPieces(config, count) {
+	const most = Math.max(1, Math.floor(Number(config.maxContainers)) || 12);
+	const order = Array.isArray(config.pieceOrder) ? config.pieceOrder : ["Running", "Out of", "Containers"];
+	const names = [];
+	for (const piece of order) {
+		for (let time = 0; time < (piece === "Containers" ? most : 1); time++) names.push(piece);
+	}
+	return names.slice(0, count);
+}
+
 module.exports = async function dockerStatus(config, count, omni) {
 	try {
 		// all=true so we see stopped containers too, not just running ones
@@ -73,33 +89,25 @@ module.exports = async function dockerStatus(config, count, omni) {
 			...containers.filter((c) => c.State !== "running")
 		];
 
-		// Every row is the same kind of thing — one container — so there is
-		// nothing for a user to reorder. The count says how many pieces
-		// fit (a number, or Infinity for all); the running count leads at
-		// every size.
-		const content = [
-			{ type: "text", emphasis: "primary", value: String(running.length) }
-		];
+		// The pieces to send: the ones OmniCore names, or, on its own, the
+		// top of the user's order as far as the count goes
+		const wanted = Array.isArray(omni.pieces) ? omni.pieces : ownPieces(config, count);
 
-		if (count >= 2) {
-			content.push({
-				type: "text",
-				emphasis: "secondary",
-				value: "of " + containers.length + " running"
-			});
-		}
+		const content = [];
+		let rows = 0;
 
-		// What's left after those two goes to the containers. A tile with
-		// room only for the count shows only the count, rather than one
-		// arbitrary container.
-		const room = Math.max(0, count - 2);
+		for (const piece of wanted) {
+			// The first one sent is the one shown biggest
+			const emphasis = content.length === 0 ? "primary" : "secondary";
 
-		for (const container of sorted.slice(0, room)) {
-			content.push({
-				type: "pair",
-				label: containerName(container),
-				value: container.Status || container.State
-			});
+			if (piece === "Running") {
+				content.push({ type: "text", emphasis, value: String(running.length) });
+			} else if (piece === "Out of") {
+				content.push({ type: "text", emphasis, value: "of " + containers.length + " running" });
+			} else if (piece === "Containers" && sorted[rows]) {
+				const container = sorted[rows++];
+				content.push({ type: "pair", label: containerName(container), value: container.Status || container.State });
+			}
 		}
 
 		return {

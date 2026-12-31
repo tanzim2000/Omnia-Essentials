@@ -201,8 +201,8 @@
 			opacity: 0;
 		}
 
-		/* THE FLY-IN. Each tower slides in from the right (--from, further
-		   for later towers) and fades in, a little after the tower before
+		/* THE FLY-IN. Each column slides in from the right (--from, further
+		   for later columns) and fades in, a little after the column before
 		   it (--delay). Tiles flying in on a belt that's already moving
 		   slow down into its drift rather than stopping. */
 		.tile.flying {
@@ -234,6 +234,31 @@
 			to {
 				opacity: 1;
 			}
+		}
+
+		/* In OmniCore's Advanced Editor: a tile is picked with a click, and
+		   the picked one has a white ring round it */
+		[data-omnicore-edit] .tile {
+			cursor: pointer;
+		}
+
+		[data-omnicore-edit] .tile::after {
+			content: "";
+			position: absolute;
+			inset: calc(-3 * var(--px));
+			border: calc(3 * var(--px)) solid transparent;
+			pointer-events: none;
+			z-index: 3;
+			transition: border-color 0.2s ease, box-shadow 0.2s ease;
+		}
+
+		[data-omnicore-edit] .tile:hover::after {
+			border-color: rgba(255, 255, 255, 0.35);
+		}
+
+		[data-omnicore-edit] .tile.picked::after {
+			border-color: #ffffff;
+			box-shadow: 0 0 calc(26 * var(--px)) rgba(255, 255, 255, 0.45);
 		}
 
 		/* A tile is only a slot in the grid. What you see is the box inside
@@ -723,13 +748,12 @@
 		// Tessera. layout.js (loaded above) works out where everything goes;
 		// this page draws it, keeps it up to date, and moves it.
 		//
-		// The sizes this theme offers. Their names, their room on the belt,
-		// how many pieces each shows at once and how many OmniCore asks a
-		// module for are all in editor.json (OmniCore 2.1.0), the file
-		// OmniCore draws the face editor from; start() reads it before
-		// anything is laid out. `perPage`, for mixed content, comes from its
-		// `fits`. OmniCore works out each widget's count from its size
-		// itself, so the page never says one.
+		// The sizes this theme offers. Their names, their shapes on the belt
+		// and the share of a module's pieces each one gets are in
+		// editor.json (OmniCore 2.1.0); start() reads it before anything is
+		// laid out. OmniCore works out how many pieces that share is for
+		// each widget itself, so the page never says one: what arrives is
+		// paged through, `perPage` at a time.
 		//
 		// The rest describes how a module that sends nothing but pairs is
 		// laid out, the case Metro was built around:
@@ -739,9 +763,8 @@
 		//   rows   rows on a detail page, after the prism roll
 		//   cols   columns on a detail page
 		//
-		// Every size above small fetches everything (editor.json), because
-		// the prism roll can page through however much arrives. Small
-		// fetches one, because one is all it will ever show. A hidden widget
+		// Every size above Small gets more than it shows at once
+		// (editor.json), so the prism roll pages through it. A hidden widget
 		// isn't on the belt at all.
 		const SIZES = {
 			hidden: { perPage: 0 },
@@ -751,13 +774,9 @@
 			large: { perPage: 10, lead: null, rows: 10, cols: 2 }
 		};
 
-		// editor.json's sizes: how many pieces show at once becomes each
-		// size's perPage, and layout.js takes each one's room on the belt
+		// editor.json's sizes: layout.js takes each one's shape on the belt
 		function useEditor(editor) {
-			const fits = Layout.useEditor(editor);
-			for (const name of Object.keys(fits)) {
-				if (SIZES[name]) SIZES[name].perPage = fits[name];
-			}
+			Layout.useEditor(editor);
 		}
 
 		// Windows 8's own blue, the tiles' colour until one is picked. The
@@ -792,6 +811,17 @@
 		// There, the settings on that page as they're being changed, before
 		// they're saved (OmniCore's "omnicore:preview-settings"), or null
 		let previewSettings = null;
+
+		// The face in OmniCore's Advanced Editor (OmniCore marks it). There
+		// the widgets, their sizes and their order come from the editor, as
+		// placeholders (see "the Advanced Editor", below), and no module is
+		// asked for anything but the wallpaper.
+		const editing = document.documentElement.hasAttribute("data-omnicore-edit");
+
+		// There, the widgets as the editor last drew them (shaped like
+		// /identity's), and the one picked
+		let editWidgets = [];
+		let picked = null;
 
 		// The device asks for less movement
 		const still = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -1514,12 +1544,15 @@
 		}
 
 		// One tile, where layout.js put it: its place in the grid, and
-		// which tower it's in (counted across the copies, for the fly-in)
-		function makeTile(state, placement, tower) {
+		// which column it starts in (counted across the copies, for the
+		// fly-in). In the Advanced Editor every copy is marked as its widget,
+		// so a click on it picks the widget.
+		function makeTile(state, placement, column) {
 			const tile = document.createElement("div");
 			tile.className = "tile " + state.size;
 			tile.dataset.instance = state.instance.id;
-			tile.dataset.tower = String(tower);
+			tile.dataset.column = String(column);
+			if (editing) tile.dataset.omniWidget = state.instance.id;
 			tile.style.gridColumn = (placement.col + 1) + " / span " + placement.w;
 			tile.style.gridRow = (placement.row + 1) + " / span " + placement.h;
 
@@ -1825,9 +1858,9 @@
 		// ---- the belt -------------------------------------------------
 
 		// The widgets that get a tile (everything but Hidden), in the
-		// face's order
+		// face's order: the editor's, in the Advanced Editor
 		function shownInstances() {
-			return identity.instances.filter(function (instance) {
+			return (editing ? editWidgets : identity.instances).filter(function (instance) {
 				return sizeOf(instance) !== "hidden";
 			});
 		}
@@ -1847,7 +1880,7 @@
 		// Lay the tiles out on the belt, for the screen as it is now.
 		//
 		// The row is worked out from the belt's height and the rows picked,
-		// the tiles are packed into towers (layout.js), and the grid is
+		// the tiles are packed column by column (layout.js), and the grid is
 		// drawn as many times as the belt needs: once when it all fits,
 		// enough copies side by side to loop forever when it doesn't. A
 		// tile that already shows something shows it in every new copy.
@@ -1889,11 +1922,12 @@
 
 				for (const placement of packed.placements) {
 					const state = tiles.get(shown[placement.index].id);
-					const tile = makeTile(state, placement, copy * packed.towers + placement.tower);
+					const tile = makeTile(state, placement, copy * (packed.columns + 1) + placement.col);
 
 					grid.appendChild(tile);
 					state.elements.push(tile);
 
+					if (editing && state.instance.id === picked) tile.classList.add("picked");
 					if (state.shown) showAtOnce(tile, state.shown);
 				}
 
@@ -1962,7 +1996,7 @@
 
 		// THE ENTRANCE: the Windows 8 sign-in.
 		//
-		// The towers fly in from the right, one after another, and slow
+		// The columns fly in from the right, one after another, and slow
 		// down. When the tiles all fit, they come to rest one Small in from
 		// the left edge. When they don't, the belt is already moving as
 		// they arrive, so instead of stopping they carry on into its drift.
@@ -1974,12 +2008,12 @@
 
 			if (!still) {
 				for (const tile of beltElement.querySelectorAll(".tile")) {
-					const tower = Number(tile.dataset.tower) || 0;
+					const column = Number(tile.dataset.column) || 0;
 
-					tile.style.setProperty("--delay", Layout.flyDelay(tower) + "ms");
+					tile.style.setProperty("--delay", Layout.flyDelay(column) + "ms");
 
 					if (flying) {
-						tile.style.setProperty("--from", Layout.flyFrom(tower, belt.width, belt.row) + "px");
+						tile.style.setProperty("--from", Layout.flyFrom(column, belt.width, belt.row) + "px");
 					}
 
 					tile.classList.add(flying ? "flying" : "appearing");
@@ -2036,13 +2070,146 @@
 			});
 		}
 
+		// ---- the Advanced Editor ----------------------------------------
+		//
+		// In OmniCore's Advanced Editor this page draws the face from what
+		// the editor sends (window.omniEdit, OmniCore's): every widget with
+		// its size, Hidden and the placeholders a module would send at that
+		// size. The tiles are laid out exactly as on the wall, showing the
+		// first page of their placeholders, standing still. It also answers
+		// what editor.json says it does:
+		//
+		//   try     would this order leave a hole another order wouldn't?
+		//           (layout.js accepts) Then it's refused.
+		//   play    drift as on the wall, when the tiles don't all fit
+		//   pause   stop where it is
+		//   show    glide a widget's tile into view
+
+		// The belt's own motion here: drifting or still, and where it is
+		const motion = { playing: false, pos: 0, raf: 0, last: 0, glide: 0 };
+
+		// Where the belt is, a period at most (the next copy takes over)
+		function placeBelt() {
+			const track = document.getElementById("track");
+			if (!belt) return;
+			if (!belt.plan.looping) motion.pos = 0;
+			track.style.transform = "translateX(" + (belt.plan.margin - motion.pos) + "px)";
+		}
+
+		function tellMotion() {
+			const looping = !!(belt && belt.plan.looping);
+			window.omniEdit.motion({ canPlay: looping, playing: looping && motion.playing });
+		}
+
+		function drift(now) {
+			if (!motion.playing || !belt) return;
+			const seconds = Math.min(0.1, (now - motion.last) / 1000);
+			motion.last = now;
+			motion.pos = (motion.pos + Layout.driftSpeed(scrollSpeed, belt.row) * seconds) % belt.plan.period;
+			placeBelt();
+			motion.raf = requestAnimationFrame(drift);
+		}
+
+		function play() {
+			cancelAnimationFrame(motion.glide);
+			cancelAnimationFrame(motion.raf);
+			motion.playing = !!(belt && belt.plan.looping);
+			if (motion.playing) {
+				motion.last = performance.now();
+				motion.raf = requestAnimationFrame(drift);
+			}
+			tellMotion();
+		}
+
+		function pause() {
+			motion.playing = false;
+			cancelAnimationFrame(motion.raf);
+			tellMotion();
+		}
+
+		// Glide a widget's tile into view, if it isn't already
+		function showWidget(id) {
+			const state = tiles.get(id);
+			if (!belt || !belt.plan.looping || !state || !state.elements.length) return;
+
+			pause();
+			const track = document.getElementById("track");
+			const tile = state.elements[0];
+			const left = tile.offsetLeft - track.offsetLeft;
+			const onScreen = belt.plan.margin - motion.pos + left;
+
+			if (onScreen >= 0 && onScreen + tile.offsetWidth <= belt.width) return;
+
+			const from = motion.pos;
+			const to = left % belt.plan.period;
+			const started = performance.now();
+			const ms = Math.min(900, 300 + Math.abs(to - from) / 3);
+
+			const step = function (now) {
+				const k = Math.min(1, (now - started) / ms);
+				const eased = k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+				motion.pos = from + (to - from) * eased;
+				placeBelt();
+				if (k < 1) motion.glide = requestAnimationFrame(step);
+			};
+
+			cancelAnimationFrame(motion.glide);
+			motion.glide = requestAnimationFrame(step);
+		}
+
+		// Draw the face as the editor says
+		function drawForEditor(message) {
+			editWidgets = (message.widgets || []).map(function (widget) {
+				return { id: widget.id, module: widget.module, label: widget.label, themeConfig: widget.themeConfig || {} };
+			});
+			picked = message.picked || null;
+
+			tiles.clear();
+
+			for (const [index, instance] of editWidgets.entries()) {
+				const state = newState(instance);
+				const widget = message.widgets[index];
+
+				if (state.size !== "hidden") {
+					state.pages = paginate({ title: widget.title || instance.label, content: widget.content || [] }, state.size);
+					state.shown = state.pages[0];
+					state.blank = false;
+				}
+
+				tiles.set(instance.id, state);
+			}
+
+			layOut();
+			placeBelt();
+			if (motion.playing) play();
+			tellMotion();
+		}
+
+		function startEditing() {
+			document.getElementById("belt").classList.remove("waiting");
+
+			window.omniEdit.on("draw", drawForEditor);
+			window.omniEdit.on("try", function (message) {
+				const sizes = (message.widgets || []).map(sizeOf).filter(function (size) {
+					return size !== "hidden";
+				});
+				return { ok: Layout.accepts(sizes, rows) };
+			});
+			window.omniEdit.on("play", play);
+			window.omniEdit.on("pause", pause);
+			window.omniEdit.on("show", function (message) {
+				showWidget(message.id);
+			});
+		}
+
 		// ---- refresh --------------------------------------------------
 
 		async function refresh() {
 			// Re-read our own settings first. A change saved in the admin
 			// face normally arrives as a push that reloads the page; if that
-			// push was ever missed, this catches it, one cheap request.
-			try {
+			// push was ever missed, this catches it, one cheap request. (Not
+			// in the Advanced Editor: the widgets there are the editor's.)
+			if (!editing) try {
 				const fresh = await (await fetch("/identity")).json();
 
 				// Shown live in Settings' preview: those settings, not the
@@ -2066,8 +2233,9 @@
 			// but very much still has a job.
 			//
 			// In the preview, only the wallpaper is asked for: the tiles
-			// stay blank there.
-			const wanted = preview
+			// stay blank there. In the Advanced Editor too: the tiles show
+			// the editor's placeholders.
+			const wanted = preview || editing
 				? identity.instances.filter(function (instance) {
 					return instance.id === (identity.themeConfig || {}).wallpaper;
 				})
@@ -2075,9 +2243,8 @@
 
 			const fetched = await Promise.all(
 				wanted.map(async function (instance) {
-					// OmniCore asks the module for as many pieces as this
-					// widget's size fetches (editor.json); the module decides
-					// what a piece is for its content
+					// OmniCore asks the module for its widget's share of its
+					// pieces (editor.json); the module decides what a piece is
 					try {
 						const response = await fetch("/api/" + instance.id);
 						if (!response.ok) throw new Error();
@@ -2088,7 +2255,7 @@
 				})
 			);
 
-			for (const result of fetched) {
+			for (const result of editing ? [] : fetched) {
 				const instance = result.instance;
 				const size = sizeOf(instance);
 				const state = tiles.get(instance.id);
@@ -2140,6 +2307,25 @@
 			// OmniCore hands us our own settings, already resolved against
 			// the defaults we declared in settings.json
 			applyThemeSettings(identity.themeConfig || {});
+
+			// In the Advanced Editor: the editor's widgets, the wallpaper,
+			// and nothing more (see "the Advanced Editor", above)
+			if (editing && window.omniEdit) {
+				startEditing();
+
+				window.addEventListener("resize", function () {
+					layOut();
+					placeBelt();
+					tellMotion();
+				});
+
+				try {
+					await refresh();
+				} finally {
+					ready();
+				}
+				return;
+			}
 
 			for (const instance of identity.instances) {
 				tiles.set(instance.id, newState(instance));

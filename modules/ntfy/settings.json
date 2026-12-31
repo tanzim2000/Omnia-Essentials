@@ -29,6 +29,18 @@
 			"help": "A number and m, h or d (30m, 12h, 7d), or all. The tile counts what came in this window, and fetches it when connecting. Fetched messages never raise notifications"
 		},
 		{
+			"key": "pieceOrder",
+			"label": "Info order",
+			"type": "priority",
+			"options": [
+				{ "name": "Announcements", "type": "pair" },
+				{ "name": "Priority", "type": "pair" },
+				{ "name": "Last", "type": "pair" }
+			],
+			"default": ["Announcements", "Priority", "Last"],
+			"help": "What matters most to you. The top one shows even on the smallest widget: how many came in, how urgent the latest was, or how long ago it came."
+		},
+		{
 			"key": "notify",
 			"label": "Show notifications",
 			"type": "boolean",

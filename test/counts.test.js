@@ -1,14 +1,16 @@
 // test/counts.test.js
-// In short: Every module sends the first `count` pieces, most important first
-// Tests: modules/disk-space, modules/system-stats, modules/world-clock, modules/prayer-times, modules/docker-status, modules/ntfy, modules/bing-wallpaper
+// In short: Every module says what its pieces are, and sends those
+// Tests: modules/disk-space, modules/system-stats, modules/world-clock, modules/prayer-times, modules/docker-status, modules/ntfy, modules/bing-wallpaper, modules/calendar, modules/weather
 //
-// Since OmniCore 2.1.0 a module is called with a count (how many pieces
-// the tile has room for: a whole number, or Infinity for everything) in
-// place of a 1-100 richness, and omni has no share() or visible() any
-// more. Each module decides what its pieces are; these tests pin that
-// down, module by module, with a stand-in for OmniCore's `omni` so no
-// network is used. Weather has its own file (weather.test.js); Calendar
-// sends its whole date range whatever the count, by design.
+// Since OmniCore 2.1.0 every module declares its pieces in its Info order
+// (a priority setting whose options each have a name and a block type, a
+// list with an upTo), and a widget's size is a share of them. OmniCore
+// calls the module with the count that share comes to and the names it
+// covers (omni.pieces), in the user's order. A module without the
+// declaration isn't supported by 2.1. These tests check every module's
+// declaration, then pin down what each one sends, with a stand-in for
+// OmniCore's `omni` so no network is used. Weather's readings have their
+// own file (weather.test.js).
 
 const test = require("node:test");
 const assert = require("node:assert");
@@ -24,6 +26,10 @@ const prayerTimes = require("../modules/prayer-times");
 const dockerStatus = require("../modules/docker-status");
 const ntfy = require("../modules/ntfy");
 const bingWallpaper = require("../modules/bing-wallpaper");
+const calendar = require("../modules/calendar");
+
+// The block types a piece can be, as OmniCore 2.1 knows them
+const BLOCK_TYPES = ["text", "quote", "pair", "image", "background", "progress", "qr", "time", "graphdata", "event"];
 
 // A stand-in for OmniCore's omni (API version 2): fetch answers from the
 // function given, and nothing that 2.1.0 took away
@@ -56,6 +62,31 @@ test("nothing in Essentials still asks for a richness, or for share() or visible
 	assert.deepStrictEqual(offenders, []);
 });
 
+test("every module says what its pieces are, as OmniCore 2.1 reads them", () => {
+	const root = path.join(__dirname, "..", "modules");
+	for (const id of fs.readdirSync(root)) {
+		const settings = JSON.parse(fs.readFileSync(path.join(root, id, "settings.json"), "utf-8")).settings;
+		const orders = settings.filter((field) => field.type === "priority");
+		assert.ok(orders.length, `${id} has an Info order`);
+
+		for (const order of orders) {
+			const names = new Set();
+			for (const piece of order.options) {
+				assert.ok(piece && typeof piece.name === "string" && piece.name.trim(), `${id} ${order.key}: every piece has a name`);
+				assert.ok(!names.has(piece.name), `${id} ${order.key}: "${piece.name}" only once`);
+				names.add(piece.name);
+				assert.ok(BLOCK_TYPES.includes(piece.type), `${id} ${order.key}: "${piece.name}" is a block type`);
+				if (piece.upTo !== undefined) {
+					const ok = (Number.isInteger(piece.upTo) && piece.upTo >= 1) ||
+						settings.some((field) => field.key === piece.upTo && field.type === "number");
+					assert.ok(ok, `${id} ${order.key}: "${piece.name}" is up to a number, or a number setting`);
+				}
+			}
+			assert.deepStrictEqual([...order.default].sort(), [...names].sort(), `${id} ${order.key}: its default is every piece`);
+		}
+	}
+});
+
 test("Disk Space and System Stats: the top of the user's Info order, as many as the count", async () => {
 	const disk = { path: "/", fieldOrder: ["Free", "Percent used", "Used", "Total", "Path"] };
 	assert.deepStrictEqual(labels(await diskSpace(disk, 1, fakeOmni())), ["Free"]);
@@ -73,26 +104,30 @@ test("World Clock: one clock per piece, never none", async () => {
 	const clocks = (tile) => tile.content.filter((block) => block.type === "time").length;
 	assert.strictEqual(clocks(await worldClock(config, 1, fakeOmni())), 1);
 	assert.strictEqual(clocks(await worldClock(config, 3, fakeOmni())), 3);
-	assert.strictEqual(clocks(await worldClock(config, Infinity, fakeOmni())), 4);
+	assert.strictEqual(clocks(await worldClock(config, 4, fakeOmni())), 4);
 });
 
-test("Prayer Times: the next time, its name, then the prayers after it", async () => {
+test("Prayer Times: the pieces it's handed, in the user's order", async () => {
 	const timings = { Fajr: "05:00", Dhuhr: "12:00", Asr: "15:00", Maghrib: "18:00", Isha: "20:00" };
-	const omni = fakeOmni(() => ({ data: { timings, meta: { timezone: "America/Regina" } } }));
+	const omni = (pieces) => fakeOmni(() => ({ data: { timings, meta: { timezone: "America/Regina" } } }), pieces ? { pieces } : {});
 	const config = { location: { latitude: 50.45, longitude: -104.6 }, method: "ISNA (North America)", timeFormat: "24-hour", refreshMinutes: 60 };
 
-	const one = await prayerTimes(config, 1, omni);
+	const one = await prayerTimes(config, 1, omni(["Next time"]));
 	assert.strictEqual(one.content.length, 1, "the next time on its own");
 	assert.strictEqual(one.content[0].emphasis, "primary");
 
-	const two = await prayerTimes(config, 2, omni);
-	assert.strictEqual(two.content.length, 2, "and which prayer it is");
+	const named = await prayerTimes(config, 2, omni(["Next prayer", "Next time"]));
+	assert.deepStrictEqual(named.content.map((block) => block.type), ["text", "text"]);
+	assert.strictEqual(named.content[0].emphasis, "primary", "whichever comes first is the big one");
+	assert.ok(/^\d\d:\d\d$/.test(named.content[1].value), "then the time");
 
-	assert.strictEqual((await prayerTimes(config, 4, omni)).content.length, 4, "two more prayers");
-	assert.strictEqual((await prayerTimes(config, Infinity, omni)).content.length, 6, "all five, next-first: the time, its name and the other four");
+	const later = await prayerTimes(config, 4, omni(["Next time", "Later prayers", "Later prayers", "Next prayer"]));
+	assert.deepStrictEqual(later.content.map((block) => block.type), ["text", "pair", "pair", "text"]);
+
+	assert.strictEqual((await prayerTimes(config, 6, omni())).content.length, 6, "on its own: the time, its name and the other four");
 });
 
-test("Docker: the running count, then of how many, then a row per container", async (t) => {
+test("Docker: the running count, of how many, and a row per container, in the user's order", async (t) => {
 	// A stand-in for Docker's socket: two running, one stopped
 	const socket = path.join(os.tmpdir(), `omnia-docker-${process.pid}.sock`);
 	try { fs.unlinkSync(socket); } catch (error) { /* none there */ }
@@ -106,31 +141,55 @@ test("Docker: the running count, then of how many, then a row per container", as
 	});
 	await new Promise((resolve) => server.listen(socket, resolve));
 	t.after(() => new Promise((resolve) => server.close(resolve)));
-	const config = { socketPath: socket };
+	const config = { socketPath: socket, maxContainers: 12 };
+	const ask = (count, pieces) => dockerStatus(config, count, fakeOmni(null, pieces ? { pieces } : {}));
 
-	assert.deepStrictEqual(values(await dockerStatus(config, 1, fakeOmni())), ["2"], "only the count: no arbitrary container");
-	assert.deepStrictEqual(values(await dockerStatus(config, 2, fakeOmni())), ["2", "of 3 running"]);
-	assert.deepStrictEqual(labels(await dockerStatus(config, 3, fakeOmni())).slice(2), ["web"], "running ones first");
-	assert.deepStrictEqual(labels(await dockerStatus(config, Infinity, fakeOmni())).slice(2), ["web", "db", "old"]);
+	assert.deepStrictEqual(values(await ask(1, ["Running"])), ["2"], "only the count: no arbitrary container");
+	assert.deepStrictEqual(values(await ask(2, ["Running", "Out of"])), ["2", "of 3 running"]);
+	assert.deepStrictEqual(labels(await ask(3, ["Containers", "Containers", "Running"])), ["web", "db", undefined], "the containers first, if that's the order");
+	assert.deepStrictEqual(labels(await ask(14)).slice(2), ["web", "db", "old"], "running ones first, and only the ones there are");
+	assert.deepStrictEqual(labels(await ask(3)).slice(2), ["web"], "on its own: the user's order, as far as the count goes");
 });
 
-test("ntfy: how many, then how urgent, then how long ago", async () => {
+test("ntfy: how many, how urgent and how long ago, in the user's order", async () => {
 	const now = Math.floor(Date.now() / 1000);
 	const memory = { read: () => ({ status: "connected", messages: [{ time: now - 60, priority: 4 }] }) };
 	const config = { server: "https://ntfy.sh", topic: "omnia-test", since: "Last 24 hours" };
-	const omni = fakeOmni(null, { memory });
+	const ask = (count, pieces) => ntfy(config, count, fakeOmni(null, pieces ? { memory, pieces } : { memory }));
 
-	assert.deepStrictEqual(labels(await ntfy(config, 1, omni)).slice(1), [], "how many on its own");
-	assert.deepStrictEqual(labels(await ntfy(config, 2, omni)).slice(1), ["Priority"], "how urgent beats how long ago");
-	assert.deepStrictEqual(labels(await ntfy(config, Infinity, omni)).slice(1), ["Last", "Priority"]);
+	assert.deepStrictEqual(labels(await ask(1, ["Announcements"])).slice(1), [], "how many on its own");
+	assert.deepStrictEqual(labels(await ask(2)).slice(1), ["Priority"], "by default, how urgent beats how long ago");
+	assert.deepStrictEqual(labels(await ask(3)).slice(1), ["Priority", "Last"]);
+	const led = await ask(2, ["Last", "Announcements"]);
+	assert.deepStrictEqual(labels(led)[0], "Last", "how long ago first, if that's the order");
+	assert.strictEqual(led.content[0].emphasis, "primary");
+	assert.strictEqual(led.content[1].emphasis, undefined);
 });
 
-test("Bing Wallpaper: the picture always, the copyright line from a count of 2", async () => {
-	const omni = fakeOmni(() => ({ images: [{ url: "/th?id=picture.jpg", copyright: "A lake (© Someone)" }] }));
+test("Bing Wallpaper: the wallpaper, the picture and the copyright line, as handed", async () => {
+	const omni = (pieces) => fakeOmni(() => ({ images: [{ url: "/th?id=picture.jpg", copyright: "A lake (© Someone)" }] }), pieces ? { pieces } : {});
 	const config = { market: "Canada (English)", refreshMinutes: 60 };
 	const kinds = (tile) => tile.content.map((block) => block.type);
 
-	assert.deepStrictEqual(kinds(await bingWallpaper(config, 1, omni)), ["background", "image"]);
-	assert.deepStrictEqual(kinds(await bingWallpaper(config, 2, omni)), ["background", "image", "text"]);
-	assert.deepStrictEqual(kinds(await bingWallpaper(config, Infinity, omni)), ["background", "image", "text"]);
+	assert.deepStrictEqual(kinds(await bingWallpaper(config, 1, omni(["Wallpaper"]))), ["background"]);
+	assert.deepStrictEqual(kinds(await bingWallpaper(config, 2, omni(["Picture", "Copyright"]))), ["image", "text"]);
+	assert.deepStrictEqual(kinds(await bingWallpaper(config, 3, omni())), ["background", "image", "text"], "on its own: the standard order");
+});
+
+test("Calendar: as many events as it's handed, the soonest first, in date order", async () => {
+	const pad = (n) => String(n).padStart(2, "0");
+	const day = (offset) => {
+		const date = new Date();
+		date.setDate(date.getDate() + offset);
+		return `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`;
+	};
+	const event = (offset, name) => `BEGIN:VEVENT\r\nUID:${name}\r\nDTSTART;VALUE=DATE:${day(offset)}\r\nDTEND;VALUE=DATE:${day(offset + 1)}\r\nSUMMARY:${name}\r\nEND:VEVENT\r\n`;
+	const feed = "BEGIN:VCALENDAR\r\n" + event(-5, "Gone") + event(-1, "Yesterday") + event(2, "Soon") + event(9, "Later") + event(20, "Far") + "END:VCALENDAR\r\n";
+	const config = { url: "https://example.com/feed.ics", daysBehind: 29, daysAhead: 30, maxEvents: 60, refreshMinutes: 15 };
+	const ask = (count) => calendar(config, count, fakeOmni(() => feed, { pieces: Array(count).fill("Events") }));
+	const summaries = (tile) => tile.content.map((block) => block.summary);
+
+	assert.deepStrictEqual(summaries(await ask(2)), ["Soon", "Later"], "the ones coming up first");
+	assert.deepStrictEqual(summaries(await ask(4)), ["Yesterday", "Soon", "Later", "Far"], "then the ones just gone, all in date order");
+	assert.deepStrictEqual(summaries(await ask(9)), ["Gone", "Yesterday", "Soon", "Later", "Far"], "only the ones there are");
 });

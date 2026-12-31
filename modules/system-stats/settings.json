@@ -4,9 +4,15 @@
 			"key": "fieldOrder",
 			"label": "Info order",
 			"type": "priority",
-			"options": ["CPU", "Memory", "Uptime", "Host", "Cores"],
+			"options": [
+				{ "name": "CPU", "type": "pair" },
+				{ "name": "Memory", "type": "pair" },
+				{ "name": "Uptime", "type": "pair" },
+				{ "name": "Host", "type": "pair" },
+				{ "name": "Cores", "type": "pair" }
+			],
 			"default": ["CPU", "Memory", "Uptime", "Host", "Cores"],
-			"help": "What matters most to you. The top one shows even on the smallest tile; the rest appear as the tile gets bigger."
+			"help": "What matters most to you. The top one shows even on the smallest widget; the rest appear as the widget gets bigger."
 		}
 	]
 }

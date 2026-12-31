@@ -10,6 +10,13 @@
 // No format decisions here (12 or 24 hour, seconds, a date): that's the
 // theme's call. This module only answers one question per clock: what
 // instant is it, and in which time zone should it be read.
+//
+// HOW MUCH IT SENDS
+//
+// Its pieces are its clocks, said in an Info order for each widget type
+// (settings.json): one Clock, or Clocks up to two or four. A clock on a
+// dual or multi clock is its place's name, then its time. OmniCore says
+// how many clocks the widget's size covers (count, one per clock).
 
 // What a clock on this machine is called, where a clock needs a name
 const MACHINE_NAME = "Local time";
@@ -134,9 +141,9 @@ async function timezoneOf(clock, machineZone, omni) {
 	return timezone ? { timezone } : { problem: "Not reachable" };
 }
 
-// How many clocks fit: one per piece the count allows (a number, or
-// Infinity for all). A dual or multi clock asked for very little room
-// still shows its first clock rather than none.
+// How many clocks fit: one per piece the count covers. A dual or multi
+// clock asked for very little room still shows its first clock rather
+// than none.
 function clocksThatFit(total, count) {
 	return Math.max(1, Math.min(total, count));
 }

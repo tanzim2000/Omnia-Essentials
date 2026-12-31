@@ -1,16 +1,12 @@
 {
-	"layout": "tiles",
-	"tiles": {
-		"flow": "columns",
-		"rows": { "fromSetting": "rows" }
-	},
 	"sizes": [
-		{ "name": "Small", "span": [1, 1], "fits": 1 },
-		{ "name": "Medium", "span": [2, 2], "fits": 3, "fetches": "all" },
-		{ "name": "Wide", "span": [4, 2], "fits": 5, "fetches": "all" },
-		{ "name": "Large", "span": [4, 4], "fits": 10, "fetches": "all" }
+		{ "name": "Small", "percent": 10, "shape": [1, 1] },
+		{ "name": "Medium", "percent": 50, "shape": [2, 2] },
+		{ "name": "Wide", "percent": 75, "shape": [4, 2] },
+		{ "name": "Large", "percent": 100, "shape": [4, 4] }
 	],
 	"defaultSize": "Wide",
 	"hide": true,
-	"order": true
+	"order": true,
+	"answers": ["play", "pause", "show", "try"]
 }

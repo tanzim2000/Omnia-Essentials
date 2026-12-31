@@ -90,7 +90,8 @@ test("each source's Info order lists exactly what that source can show", () => {
 		);
 
 		assert.ok(order, `an Info order for ${source.name}`);
-		assert.deepEqual(order.options, source.fields);
+		assert.deepEqual(order.options.map((piece) => piece.name), source.fields);
+		assert.ok(order.options.every((piece) => piece.type === "pair"), "every reading is a pair: its name and its value");
 	}
 
 	// Open-Meteo keeps the original key, so an older widget keeps its order

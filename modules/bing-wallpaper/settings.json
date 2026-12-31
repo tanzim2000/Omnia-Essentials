@@ -9,6 +9,18 @@
 			"help": "Bing shows a different picture per region"
 		},
 		{
+			"key": "pieceOrder",
+			"label": "Info order",
+			"type": "priority",
+			"options": [
+				{ "name": "Wallpaper", "type": "background" },
+				{ "name": "Picture", "type": "image" },
+				{ "name": "Copyright", "type": "text" }
+			],
+			"default": ["Wallpaper", "Picture", "Copyright"],
+			"help": "What matters most to you. The top one is sent even for the smallest widget. The wallpaper goes behind the whole page, the picture in the widget itself."
+		},
+		{
 			"key": "refreshMinutes",
 			"label": "Refresh every",
 			"type": "number",

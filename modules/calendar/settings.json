@@ -19,7 +19,21 @@
 			"label": "Days ahead",
 			"type": "number",
 			"default": 30,
-			"help": "How far forward to read the feed. This doesn't control how many events get shown — that's the theme's call."
+			"help": "How far forward to read the feed."
+		},
+		{
+			"key": "maxEvents",
+			"label": "Most events",
+			"type": "number",
+			"default": 60,
+			"help": "The most events it sends from that window. A smaller widget gets fewer, the ones coming up soonest first."
+		},
+		{
+			"key": "pieceOrder",
+			"label": "Info order",
+			"type": "priority",
+			"options": [{ "name": "Events", "type": "event", "upTo": "maxEvents" }],
+			"default": ["Events"]
 		},
 		{
 			"key": "refreshMinutes",

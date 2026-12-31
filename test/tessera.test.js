@@ -70,20 +70,20 @@ test("the four Metro sizes, counted in Small tiles", () => {
 	});
 });
 
-// --- Packing into towers -----------------------------------------------------------
+// --- Packing, column by column ------------------------------------------------------
 
-test("towers: four Smalls wide, filled from the top, Smalls in squares of four", () => {
+test("packing: each tile in the first place it fits, down each column, then the next", () => {
 	assert.deepEqual(drawn(["medium", "medium", "wide", "small", "small", "small", "small", "small"], 6), [
-		"AABB",
-		"AABB",
+		"AADH",
+		"AAE.",
+		"BBF.",
+		"BBG.",
 		"CCCC",
-		"CCCC",
-		"DEH.",
-		"FG.."
+		"CCCC"
 	]);
 });
 
-test("towers: a tile that fits nowhere starts a new tower on the right", () => {
+test("packing: a tile that fits nowhere yet goes to the right", () => {
 	assert.deepEqual(drawn(["wide", "medium", "medium", "large"], 4), [
 		"AAAADDDD",
 		"AAAADDDD",
@@ -92,25 +92,39 @@ test("towers: a tile that fits nowhere starts a new tower on the right", () => {
 	]);
 });
 
-test("towers: a later tile fills a gap an earlier one left, rather than leave a hole", () => {
-	// The Large can't go under the four Smalls, so it starts a new tower;
-	// the Wide after it goes back to fill the space under the Smalls
-	assert.deepEqual(drawn(["small", "small", "small", "small", "large", "wide"], 4), [
-		"AB..EEEE",
-		"CD..EEEE",
-		"FFFFEEEE",
-		"FFFFEEEE"
+test("packing: a later tile fills a space an earlier one left, rather than leave a hole", () => {
+	// The Large can't go under the Wide, so it goes beside it; the Smalls
+	// after it go back to fill the space under the Wide
+	assert.deepEqual(drawn(["wide", "large", "small", "small", "small", "small"], 4), [
+		"AAAABBBB",
+		"AAAABBBB",
+		"CE..BBBB",
+		"DF..BBBB"
+	]);
+	assert.equal(Layout.pack(["wide", "large", "small", "small", "small", "small"], 4).holes, 4, "the two columns of Smalls still leave four");
+});
+
+test("packing: with an odd number of rows, only Smalls go in the last row under the others", () => {
+	assert.deepEqual(drawn(["medium", "medium", "medium", "medium", "small", "medium"], 5), [
+		"AACCFF",
+		"AACCFF",
+		"BBDD..",
+		"BBDD..",
+		"E....."
 	]);
 });
 
-test("towers: with an odd number of rows, only Smalls go in the last half-row", () => {
-	assert.deepEqual(drawn(["medium", "medium", "medium", "medium", "small", "medium"], 5), [
-		"AABBFF",
-		"AABBFF",
-		"CCDD..",
-		"CCDD..",
-		"E....."
-	]);
+test("holes: an order that leaves one another order wouldn't is refused", () => {
+	assert.equal(Layout.pack(["wide", "large"], 4).holes, 8, "the two rows under the Wide");
+	assert.equal(Layout.accepts(["wide", "large"], 4), false);
+	assert.equal(Layout.accepts(["large", "wide"], 4), true, "the Large first: nothing left empty");
+	assert.equal(Layout.accepts(["wide", "large", "wide"], 4), true, "a second Wide fills it");
+	assert.equal(Layout.accepts([], 4), true);
+
+	// A hole no order could fill counts against none
+	assert.equal(Layout.accepts(["wide", "wide", "wide"], 5), true, "the single row under the Wides takes only Smalls");
+	assert.equal(Layout.accepts(["wide", "wide", "wide", "small"], 5), true);
+	assert.equal(Layout.accepts(["small", "wide", "large"], 4), false, "a Small and a Wide stacked leave a row the Large can't use");
 });
 
 test("centring: an odd belt whose last half-row is empty draws a row shorter, so it's centred", () => {
@@ -129,11 +143,11 @@ test("centring: an odd belt whose last half-row is empty draws a row shorter, so
 	assert.equal(rowsOf([], 4), 4);
 });
 
-test("towers: the grid ends at its last tile, and an unknown size is left out", () => {
-	const packed = Layout.pack(["medium", "giant", "small"], 6);
-	assert.equal(packed.columns, 3, "a Medium and a Small beside it: three Smalls wide");
-	assert.deepEqual(packed.placements.map((t) => t.index), [0, 2], "the giant isn't placed");
-	assert.deepEqual(Layout.pack([], 6), { placements: [], towers: 0, columns: 0 });
+test("packing: the grid ends at its last tile, and an unknown size is left out", () => {
+	const packed = Layout.pack(["medium", "giant", "small", "small", "small", "small", "small"], 4);
+	assert.equal(packed.columns, 3, "a Medium, four Smalls under it and one more beside it: three columns");
+	assert.deepEqual(packed.placements.map((t) => t.index), [0, 2, 3, 4, 5, 6], "the giant isn't placed");
+	assert.deepEqual(Layout.pack([], 6), { placements: [], columns: 0, holes: 0 });
 });
 
 // --- The belt ----------------------------------------------------------------------
@@ -173,8 +187,8 @@ test("Auto Scroll Speed: from Slower to Fast, always slow enough to read", () =>
 	assert.equal(Layout.driftSpeed(50, 200), 2 * Layout.driftSpeed(50, 100), "counted in rows, the same on any screen");
 });
 
-test("the fly-in: towers 83ms apart, never more than 333ms after the first", () => {
-	assert.deepEqual([0, 1, 2, 3, 4, 9].map(Layout.flyDelay), [0, 83, 166, 249, 332, 333]);
+test("the fly-in: columns 42ms apart, never more than 333ms after the first", () => {
+	assert.deepEqual([0, 1, 2, 4, 7, 9].map(Layout.flyDelay), [0, 42, 84, 168, 294, 333]);
 	assert.equal(Layout.flyFrom(0, 1600, 100), 800, "the first from half a screen away");
 	assert.ok(Layout.flyFrom(1, 1600, 100) > Layout.flyFrom(0, 1600, 100), "each later one from further");
 	assert.equal(Layout.flyFrom(50, 1600, 100), 2400, "never more than a screen and a half");
@@ -361,28 +375,26 @@ test("index.html: draws each background, the gradient its way, and your own pict
 	assert.equal(directionOf({ gradientDirection: "up" }), 135);
 });
 
-test("editor.json: the four Metro sizes, hiding and rearranging, rows from the Rows setting", () => {
+test("editor.json: the four Metro sizes, each a share of a module's pieces, hiding, rearranging, and the editor's answers", () => {
 	const editor = json("editor.json");
-	assert.equal(editor.layout, "tiles");
-	assert.deepEqual(editor.tiles, { flow: "columns", rows: { fromSetting: "rows" } });
-	assert.deepEqual(editor.sizes.map((size) => [size.name, size.span, size.fits, size.fetches]), [
-		["Small", [1, 1], 1, undefined],
-		["Medium", [2, 2], 3, "all"],
-		["Wide", [4, 2], 5, "all"],
-		["Large", [4, 4], 10, "all"]
-	], "Small shows and fetches one; the rest page through everything");
+	assert.deepEqual(editor.sizes.map((size) => [size.name, size.shape, size.percent]), [
+		["Small", [1, 1], 10],
+		["Medium", [2, 2], 50],
+		["Wide", [4, 2], 75],
+		["Large", [4, 4], 100]
+	], "Small shows the piece that matters most; Large everything; the rest more than one page, so they roll");
 	assert.equal(editor.defaultSize, "Wide");
 	assert.equal(editor.hide, true, "Hidden is its own setting, not a size");
 	assert.equal(editor.order, true);
-	assert.ok(json("settings.json").settings.some((field) => field.key === "rows"), "the setting tiles.rows names is there");
+	assert.deepEqual(editor.answers, ["play", "pause", "show", "try"]);
+	for (const retired of ["layout", "tiles"]) assert.ok(!(retired in editor), `no ${retired} (OmniCore 2.1.0 doesn't read it)`);
 	assert.ok(!fs.existsSync(path.join(THEME, "instance-settings.json")), "instance-settings.json is gone (OmniCore 2.1.0)");
 });
 
-test("layout.js takes each size's room from editor.json, so the editor and the belt agree", () => {
+test("layout.js takes each size's shape from editor.json, so the editor and the belt agree", () => {
 	assert.deepEqual(Layout.SPANS, { small: { w: 1, h: 1 }, medium: { w: 2, h: 2 }, wide: { w: 4, h: 2 }, large: { w: 4, h: 4 } });
-	const fits = Layout.useEditor({ sizes: [{ name: "Tiny", span: [1, 1], fits: 2 }] });
+	Layout.useEditor({ sizes: [{ name: "Tiny", percent: 20, shape: [1, 1] }] });
 	assert.deepEqual(Layout.SPANS, { tiny: { w: 1, h: 1 } });
-	assert.deepEqual(fits, { tiny: 2 });
 	Layout.useEditor(json("editor.json"));
 	assert.ok(!/var SPANS = \{\s*small/.test(read("layout.js")), "no sizes of its own");
 });
@@ -416,10 +428,23 @@ test("index.html: reads editor.json first, never says a count, and hidden is its
 	assert.ok(html.includes('useEditor(await (await fetch("editor.json")).json())'), "the sizes come from editor.json, before anything is laid out");
 	const start = html.slice(html.indexOf("async function start()"));
 	assert.ok(start.indexOf('fetch("editor.json")') < start.indexOf('fetch("/identity")'), "in start(), before /identity");
-	assert.ok(html.includes('fetch("/api/" + instance.id)'), "OmniCore works out the count");
-	assert.ok(!/\?count=|richness/i.test(html), "no count or richness from the page");
+	assert.ok(html.includes('fetch("/api/" + instance.id)'), "OmniCore works out the share");
+	assert.ok(!/\?count=|\?percent=|richness/i.test(html), "no count, share or richness from the page");
 	assert.ok(html.includes("if (config.hidden === true) return \"hidden\";"));
-	assert.ok(html.includes("SIZES[name].perPage = fits[name]"), "how many show at once is editor.json's fits");
+});
+
+test("index.html: in the Advanced Editor it draws itself from the editor, and answers it", () => {
+	const html = read("index.html");
+	assert.ok(html.includes('hasAttribute("data-omnicore-edit")'), "it knows it's in the editor");
+	assert.ok(html.includes('window.omniEdit.on("draw", drawForEditor)'), "the widgets, sizes and placeholders come from the editor");
+	for (const answer of ["try", "play", "pause", "show"]) {
+		assert.ok(html.includes(`window.omniEdit.on("${answer}"`), `it answers ${answer}`);
+	}
+	assert.ok(html.includes("Layout.accepts(sizes, rows)"), "try: the same packing as the wall");
+	assert.ok(html.includes("window.omniEdit.motion({ canPlay: looping"), "says when there's motion to play");
+	assert.ok(html.includes("tile.dataset.omniWidget = state.instance.id"), "a click on a tile picks its widget");
+	assert.ok(html.includes("const wanted = preview || editing"), "only the wallpaper is fetched there");
+	assert.ok(html.includes("[data-omnicore-edit] .tile.picked::after"), "the picked tile is ringed");
 });
 
 test("the old windows8 folder is gone", () => {

@@ -20,11 +20,12 @@
 //
 // Each source has its own "Info order" setting, because each can show a
 // different set of things (only some have alerts, or a dew point). The
-// user drags it into the order they care about, and the tile gets the
-// top of it: as many pieces as OmniCore's `count` says there's room for
-// (everything, when the theme asks for all). Anything a source can't give
-// right now (no alert in force, a station that didn't report wind) is
-// skipped without taking a place.
+// user drags it into the order they care about. Its options are the
+// source's readings, each a pair: its pieces, as OmniCore 2.1 asks every
+// module to say. The tile gets the top of the order: as many pieces as
+// OmniCore's `count` (the widget's share of them) comes to. Anything a
+// source can't give right now (no alert in force, a station that didn't
+// report wind) is skipped without taking a place.
 //
 // ALERTS
 //
@@ -186,8 +187,7 @@ module.exports = async function weather(config, count, omni) {
 	const pieces = piecesOf(result.readings, common.unitsOf(config), alerts);
 
 	// The user's order for this source, minus anything not there right
-	// now, then as many as the tile has room for (count is a number, or
-	// Infinity for all of them)
+	// now, then as many as the count says
 	const order = (config[ORDER_KEYS[source.name]] || source.fields).filter((name) => pieces[name] !== undefined);
 
 	const content = order.slice(0, count).map((name, position) => {

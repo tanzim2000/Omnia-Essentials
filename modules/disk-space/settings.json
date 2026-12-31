@@ -11,9 +11,15 @@
 			"key": "fieldOrder",
 			"label": "Info order",
 			"type": "priority",
-			"options": ["Percent used", "Free", "Used", "Total", "Path"],
+			"options": [
+				{ "name": "Percent used", "type": "pair" },
+				{ "name": "Free", "type": "pair" },
+				{ "name": "Used", "type": "pair" },
+				{ "name": "Total", "type": "pair" },
+				{ "name": "Path", "type": "pair" }
+			],
 			"default": ["Percent used", "Free", "Used", "Total", "Path"],
-			"help": "What matters most to you. The top one shows even on the smallest tile; the rest appear as the tile gets bigger."
+			"help": "What matters most to you. The top one shows even on the smallest widget; the rest appear as the widget gets bigger."
 		}
 	]
 }

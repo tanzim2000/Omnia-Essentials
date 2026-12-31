@@ -61,6 +61,30 @@
 			"type": "location",
 			"showWhen": { "key": "zoneSource4", "equals": "A location" },
 			"widgets": ["multi-clock"]
+		},
+		{
+			"key": "singleOrder",
+			"label": "Info order",
+			"type": "priority",
+			"options": [{ "name": "Clock", "type": "time" }],
+			"default": ["Clock"],
+			"widgets": ["single-clock"]
+		},
+		{
+			"key": "dualOrder",
+			"label": "Info order",
+			"type": "priority",
+			"options": [{ "name": "Clocks", "type": "time", "upTo": 2 }],
+			"default": ["Clocks"],
+			"widgets": ["dual-clock"]
+		},
+		{
+			"key": "multiOrder",
+			"label": "Info order",
+			"type": "priority",
+			"options": [{ "name": "Clocks", "type": "time", "upTo": 4 }],
+			"default": ["Clocks"],
+			"widgets": ["multi-clock"]
 		}
 	]
 }

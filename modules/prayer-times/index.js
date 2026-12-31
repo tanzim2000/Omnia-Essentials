@@ -3,19 +3,21 @@
 //
 // HOW MUCH IT SENDS
 //
-// Its pieces, as many as OmniCore's `count` says there's room for: one
-// next-up prayer at the smallest size, growing to all five at the
-// largest — but which five, and in what order, is worked out fresh every
-// call rather than fixed. The list always starts at whichever prayer is
-// actually next and cascades forward through the day, wrapping past
-// midnight if it has to. A small tile showing "Dhuhr" first because
-// that's where the calendar day happens to start is a small tile lying
-// about what's actually coming up.
+// Its pieces, said in its Info order (settings.json), in the order the
+// user puts them; OmniCore hands over the ones the widget's size covers
+// (omni.pieces):
 //
-//   1        the next prayer's time
-//   2        which prayer it is
-//   3 to 6   one more prayer each, in the order they come -- all five,
-//            next-first, with 6 or more (or all)
+//   Next time       the next prayer's time
+//   Next prayer     which prayer it is
+//   Later prayers   the ones after it, in the order they come: a list, up
+//                   to the other four
+//
+// Which prayers come next is worked out fresh every call rather than
+// fixed. The list always starts at whichever prayer is actually next and
+// cascades forward through the day, wrapping past midnight if it has to.
+// A small tile showing "Dhuhr" first because that's where the calendar
+// day happens to start is a small tile lying about what's actually
+// coming up.
 
 // Aladhan identifies calculation methods by number. We store the readable
 // name in settings and map it here, so the admin page shows words rather
@@ -99,6 +101,17 @@ function problem(reason) {
 	};
 }
 
+// Without OmniCore naming them: the user's order, Later prayers four
+// times, as far as the count goes
+function ownPieces(config, count) {
+	const order = Array.isArray(config.pieceOrder) ? config.pieceOrder : ["Next time", "Next prayer", "Later prayers"];
+	const names = [];
+	for (const piece of order) {
+		for (let time = 0; time < (piece === "Later prayers" ? 4 : 1); time++) names.push(piece);
+	}
+	return names.slice(0, count);
+}
+
 module.exports = async function prayerTimes(config, count, omni) {
 	// OmniCore resolves the location setting before we see it. Null means
 	// there's no location to work with — either location services are off,
@@ -162,44 +175,33 @@ module.exports = async function prayerTimes(config, count, omni) {
 	const wrapped = upcomingAt === -1;
 	const nextAt = wrapped ? 0 : upcomingAt;
 
-	// The next time is the one thing worth seeing from across a room, so it
-	// leads at every size
-	const content = [
-		{
-			type: "text",
-			emphasis: "primary",
-			value: formatTime(clean[PRAYERS[nextAt]], use12Hour)
-		}
-	];
-
-	if (count >= 2) {
-		content.push({
-			type: "text",
-			emphasis: "secondary",
-			value: wrapped ? "Fajr, tomorrow" : PRAYERS[nextAt]
-		});
-	}
-
-	// How many MORE prayers to show beyond the leading one: whatever the
-	// count leaves after the time and its name, up to the other four
-	const extra = Math.min(4, Math.max(0, count - 2));
-
-	// Always the same five names, just rotated to start at whichever is
-	// actually next -- never the fixed Fajr-first order this used to show
-	// regardless of the time of day.
+	// Every piece the widget could show. Later prayers are always the same
+	// five names, just rotated to start after whichever is actually next --
+	// never the fixed Fajr-first order this used to show regardless of the
+	// time of day.
 	//
 	// Rotating past index 4 wraps into tomorrow. There's no fetched value
 	// for tomorrow specifically, so today's already-fetched time for that
 	// same prayer stands in for it -- prayer times move by a minute or two
 	// day to day, so this is a fair approximation, not a guess.
-	for (let ahead = 1; ahead <= extra; ahead++) {
-		const prayer = PRAYERS[(nextAt + ahead) % PRAYERS.length];
+	const later = [1, 2, 3, 4].map((ahead) => PRAYERS[(nextAt + ahead) % PRAYERS.length]);
+	let laterSent = 0;
 
-		content.push({
-			type: "pair",
-			label: prayer,
-			value: formatTime(clean[prayer], use12Hour)
-		});
+	const wanted = Array.isArray(omni.pieces) ? omni.pieces : ownPieces(config, count);
+	const content = [];
+
+	for (const piece of wanted) {
+		// The first one sent is the one worth seeing from across a room
+		const emphasis = content.length === 0 ? "primary" : "secondary";
+
+		if (piece === "Next time") {
+			content.push({ type: "text", emphasis, value: formatTime(clean[PRAYERS[nextAt]], use12Hour) });
+		} else if (piece === "Next prayer") {
+			content.push({ type: "text", emphasis, value: wrapped ? "Fajr, tomorrow" : PRAYERS[nextAt] });
+		} else if (piece === "Later prayers" && laterSent < later.length) {
+			const prayer = later[laterSent++];
+			content.push({ type: "pair", label: prayer, value: formatTime(clean[prayer], use12Hour) });
+		}
 	}
 
 	// Staleness is a caveat about the data, not a prayer time -- it goes

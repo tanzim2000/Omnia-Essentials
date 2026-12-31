@@ -567,14 +567,24 @@ module.exports = async function calendar(config, count, omni) {
 
 	// HOW MUCH IT SENDS
 	//
-	// Every event in the window, whatever `count` says, on purpose: as the
-	// module's author decides for a list (see core/priority.js), this one
-	// is one piece, capped by its own "how far ahead" setting rather than
-	// by a count. This module's only job is saying what events exist. The theme knows the device's
-	// own date and decides what a day, a week or a month looks like, and
-	// which of these actually get drawn. Trimming the list here would
-	// just be second-guessing that.
-	const content = events.map((event) => ({
+	// Its events are one list piece (settings.json: Events, up to the
+	// "Most events" setting). OmniCore says how many of them this widget
+	// gets: one "Events" in omni.pieces for each. When that's fewer than
+	// the window holds, the ones coming up soonest go first (anything
+	// still on, then what's next), then the ones just gone. Whatever is
+	// sent goes out in date order, so a theme drawing a month or an
+	// agenda reads it straight through. Which of them actually get drawn,
+	// and how, is still the theme's call.
+	const room = Array.isArray(omni.pieces)
+		? omni.pieces.filter((name) => name === "Events").length
+		: Math.min(count, Math.max(1, Math.floor(Number(config.maxEvents)) || 1));
+
+	const coming = events.filter((event) => comparableEnd(event.end) >= now);
+	const gone = events.filter((event) => comparableEnd(event.end) < now).reverse();
+	const kept = coming.concat(gone).slice(0, room)
+		.sort((a, b) => comparableStart(a.start) - comparableStart(b.start));
+
+	const content = kept.map((event) => ({
 		type: "event",
 		start: formatDate(event.start),
 		end: formatDate(event.end),

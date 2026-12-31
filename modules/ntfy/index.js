@@ -650,7 +650,6 @@ function tile(config, count, omni) {
 
 	const howMany = {
 		type: "pair",
-		emphasis: "primary",
 		label: "Announcements" + (windowed.label ? ", " + windowed.label : "") + offline,
 		value: announced
 	};
@@ -669,11 +668,16 @@ function tile(config, count, omni) {
 
 	// HOW MUCH IT SENDS
 	//
-	// As many of the three as OmniCore's `count` says there's room for (a
-	// number, or Infinity for all). How many leads at every size; with
-	// room for one more, how urgent beats how long ago; with room for all
-	// three, they go in the order above.
-	const content = count >= 3 ? [howMany, when, priority] : count === 2 ? [howMany, priority] : [howMany];
+	// The three are its pieces, said in its Info order (settings.json).
+	// OmniCore hands over the ones the widget's size covers, in the
+	// user's order (omni.pieces); the first is the one shown biggest.
+	const pieces = { Announcements: howMany, Priority: priority, Last: when };
+	const order = Array.isArray(omni.pieces)
+		? omni.pieces
+		: (Array.isArray(config.pieceOrder) ? config.pieceOrder : ["Announcements", "Priority", "Last"]).slice(0, count);
+	const content = order
+		.filter((piece) => pieces[piece])
+		.map((piece, index) => (index === 0 ? Object.assign({ emphasis: "primary" }, pieces[piece]) : pieces[piece]));
 
 	return {
 		// The "Tile name" setting names the tile, so several ntfy tiles side
