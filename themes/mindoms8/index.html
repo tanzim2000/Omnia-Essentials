@@ -784,6 +784,12 @@
 		// colour wheel for Custom (settings.json).
 		const METRO_BLUE = "#0078d7";
 
+		// Where a tile's colour can come from (Tile colour). A widget can
+		// have its own, in the Advanced Editor (editor.json), or take the
+		// face's.
+		const TILE_CHOICES = ["Dominant", "Dominant inverted", "Vibrant", "Vibrant inverted", "Custom"];
+		const FACE_COLOUR = "Same as the face";
+
 		// Tiles shouldn't all turn at once — a grid where everything moves
 		// together looks mechanical. Each tile picks its own interval in
 		// this range, so the wall feels alive rather than synchronised.
@@ -972,22 +978,60 @@
 			return Colour.fromColours(colours);
 		}
 
-		// The tiles' colour, and the text on them: Custom, or Dominant or
-		// Vibrant from the background, either of them inverted (the other
-		// side of the colour wheel); then black or white text, whichever
-		// reads better. Custom's colour until the background's are known.
-		function paintTiles() {
-			let colour = customColour;
-			const from = tileChoice === "Custom" ? null : backgroundColours();
+		// A Tile colour, as a colour: Custom's own (`custom`), or Dominant
+		// or Vibrant from the background, either of them inverted (the
+		// other side of the colour wheel). `custom` too until the
+		// background's colours are known.
+		function colourOf(choice, custom) {
+			const from = choice === "Custom" ? null : backgroundColours();
+			if (!from) return custom;
 
-			if (from) {
-				const base = tileChoice.indexOf("Vibrant") === 0 ? from.vibrant : from.dominant;
-				colour = / inverted$/.test(tileChoice) ? Colour.invert(base) : base;
+			const base = choice.indexOf("Vibrant") === 0 ? from.vibrant : from.dominant;
+			return / inverted$/.test(choice) ? Colour.invert(base) : base;
+		}
+
+		// A widget's own tile colour, set in the Advanced Editor, or null
+		// when it takes the face's (Same as the face, or nothing usable).
+		// Until the background's colours are known, a widget that takes
+		// one of them shows the face's Custom colour, as the face does.
+		function ownColourOf(instance) {
+			const config = instance.themeConfig || {};
+			const choice = String(config.tileColour || FACE_COLOUR);
+			if (TILE_CHOICES.indexOf(choice) === -1) return null;
+
+			const custom = choice !== "Custom" ? customColour
+				: Colour.rgbOf(config.tileCustom) ? config.tileCustom : METRO_BLUE;
+
+			return colourOf(choice, custom);
+		}
+
+		// One tile in its widget's own colour, with black or white text to
+		// match; or back to the face's, which every tile inherits
+		function paintTile(tile, instance) {
+			const colour = ownColourOf(instance);
+
+			if (colour) {
+				tile.style.setProperty("--tile", colour);
+				tile.style.setProperty("--tile-text", Colour.textFor(colour));
+			} else {
+				tile.style.removeProperty("--tile");
+				tile.style.removeProperty("--tile-text");
 			}
+		}
+
+		// The tiles' colour, and the text on them: the face's Tile colour
+		// for every tile, then black or white text, whichever reads better;
+		// then each tile with a colour of its own
+		function paintTiles() {
+			const colour = colourOf(tileChoice, customColour);
 
 			const root = document.documentElement.style;
 			root.setProperty("--tile", colour);
 			root.setProperty("--tile-text", Colour.textFor(colour));
+
+			for (const state of tiles.values()) {
+				for (const tile of state.elements) paintTile(tile, state.instance);
+			}
 		}
 
 		// Load a picture. Asked for with CORS first, so its pixels can be
@@ -1553,6 +1597,7 @@
 			tile.dataset.instance = state.instance.id;
 			tile.dataset.column = String(column);
 			if (editing) tile.dataset.omniWidget = state.instance.id;
+			paintTile(tile, state.instance);
 			tile.style.gridColumn = (placement.col + 1) + " / span " + placement.w;
 			tile.style.gridRow = (placement.row + 1) + " / span " + placement.h;
 
@@ -1865,14 +1910,16 @@
 			});
 		}
 
-		// What the layout depends on: which widgets, and their sizes. When
-		// that changes the page is reloaded (OmniCore normally does that
-		// itself when a face changes; this catches a push that was missed).
+		// What the layout depends on: which widgets, their sizes and their
+		// own tile colours. When that changes the page is reloaded
+		// (OmniCore normally does that itself when a face changes; this
+		// catches a push that was missed).
 		function layoutKey(face) {
 			return JSON.stringify([
 				face.themeConfig || {},
 				(face.instances || []).map(function (instance) {
-					return instance.id + ":" + sizeOf(instance);
+					const own = instance.themeConfig || {};
+					return [instance.id, sizeOf(instance), own.tileColour || "", own.tileCustom || ""];
 				})
 			]);
 		}

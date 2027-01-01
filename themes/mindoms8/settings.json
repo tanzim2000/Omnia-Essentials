@@ -13,7 +13,7 @@
 				"Custom"
 			],
 			"default": "Custom",
-			"help": "Dominant and Vibrant come from the background, picked the way OmniCore picks them on its Appearance tab: from the wallpaper, or from the background's colours. Inverted takes the other side of the colour wheel, just as bright. The text on the tiles turns black or white, whichever reads better."
+			"help": "Dominant and Vibrant come from the background, picked the way OmniCore picks them on its Appearance tab: from the wallpaper, or from the background's colours. Inverted takes the other side of the colour wheel, just as bright. The text on the tiles turns black or white, whichever reads better. A tile can have a colour of its own, in the Advanced Editor."
 		},
 		{
 			"key": "tileCustom",

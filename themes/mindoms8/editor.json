@@ -8,5 +8,33 @@
 	"defaultSize": "Wide",
 	"hide": true,
 	"order": true,
+	"perWidget": [
+		{
+			"key": "tileColour",
+			"label": "Tile colour",
+			"type": "select",
+			"options": ["Same as the face", "Dominant", "Dominant inverted", "Vibrant", "Vibrant inverted", "Custom"],
+			"default": "Same as the face",
+			"help": "This tile's own colour, or the one the face gives every tile (Tile colour, on the face's theme page). Dominant and Vibrant come from the background, as they do for the face. The text on the tile turns black or white, whichever reads better."
+		},
+		{
+			"key": "tileCustom",
+			"label": "Custom colour",
+			"type": "color",
+			"default": "#0078d7",
+			"swatches": {
+				"Blue": "#0078d7",
+				"Teal": "#00b294",
+				"Green": "#107c10",
+				"Orange": "#d83b01",
+				"Red": "#e81123",
+				"Purple": "#5c2d91",
+				"Magenta": "#b4009e",
+				"Slate": "#515c6b"
+			},
+			"showWhen": { "key": "tileColour", "equals": "Custom" },
+			"help": "Windows 8's own accents are the quick picks"
+		}
+	],
 	"answers": ["play", "pause", "show", "try"]
 }

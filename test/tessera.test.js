@@ -3,7 +3,8 @@
 // Tests: themes/mindoms8
 //
 // The Tessera theme (themes/mindoms8): its layout sums (layout.js), its
-// colour sums (colour.js), its settings, and the page that draws them. The motion itself runs in a
+// colour sums (colour.js), its settings, each tile's own colour, and the
+// page that draws them. The motion itself runs in a
 // browser and was checked there; what's held here is everything it rests
 // on. Run from the repo's root:
 //
@@ -388,6 +389,19 @@ test("editor.json: the four Metro sizes, each a share of a module's pieces, hidi
 	assert.equal(editor.order, true);
 	assert.deepEqual(editor.answers, ["play", "pause", "show", "try"]);
 	for (const retired of ["layout", "tiles"]) assert.ok(!(retired in editor), `no ${retired} (OmniCore 2.1.0 doesn't read it)`);
+
+	// Each tile's own colour: the face's, or any the face could have, with
+	// Custom's colour only when it's Custom (and the same quick picks)
+	const [colour, custom] = editor.perWidget;
+	const face = Object.fromEntries(json("settings.json").settings.map((field) => [field.key, field]));
+	assert.equal(colour.key, "tileColour");
+	assert.deepEqual(colour.options, ["Same as the face", ...face.tileColour.options]);
+	assert.equal(colour.default, "Same as the face", "a new widget takes the face's");
+	assert.equal(custom.key, "tileCustom");
+	assert.equal(custom.type, "color");
+	assert.deepEqual(custom.showWhen, { key: "tileColour", equals: "Custom" });
+	assert.deepEqual(custom.swatches, face.tileCustom.swatches);
+	assert.equal(custom.default, face.tileCustom.default);
 	assert.ok(!fs.existsSync(path.join(THEME, "instance-settings.json")), "instance-settings.json is gone (OmniCore 2.1.0)");
 });
 
@@ -445,6 +459,53 @@ test("index.html: in the Advanced Editor it draws itself from the editor, and an
 	assert.ok(html.includes("tile.dataset.omniWidget = state.instance.id"), "a click on a tile picks its widget");
 	assert.ok(html.includes("const wanted = preview || editing"), "only the wallpaper is fetched there");
 	assert.ok(html.includes("[data-omnicore-edit] .tile.picked::after"), "the picked tile is ringed");
+});
+
+test("index.html: a tile in its widget's own colour, or the face's, with text to match", () => {
+	const html = read("index.html");
+
+	// The page's own colour functions, run with a background whose
+	// colours are known (or not yet)
+	const start = html.indexOf("function colourOf(");
+	const end = html.indexOf("// The tiles' colour, and the text on them");
+	assert.ok(start !== -1 && end > start);
+
+	const page = {
+		Colour,
+		METRO_BLUE: "#0078d7",
+		TILE_CHOICES: ["Dominant", "Dominant inverted", "Vibrant", "Vibrant inverted", "Custom"],
+		FACE_COLOUR: "Same as the face",
+		customColour: "#5c2d91",
+		known: { dominant: "#203040", vibrant: "#e81123" },
+		backgroundColours() { return page.known; }
+	};
+	vm.createContext(page);
+	vm.runInContext(html.slice(start, end), page);
+
+	const own = (themeConfig) => page.ownColourOf({ themeConfig });
+	assert.equal(own({}), null, "nothing set: the face's");
+	assert.equal(own({ tileColour: "Same as the face", tileCustom: "#00b294" }), null);
+	assert.equal(own({ tileColour: "Sparkly" }), null, "nothing usable: the face's");
+	assert.equal(own({ tileColour: "Custom", tileCustom: "#00b294" }), "#00b294");
+	assert.equal(own({ tileColour: "Custom", tileCustom: "teal" }), "#0078d7", "Windows 8's blue for a colour that isn't one");
+	assert.equal(own({ tileColour: "Vibrant" }), "#e81123", "from the background");
+	assert.equal(own({ tileColour: "Dominant inverted" }), Colour.invert("#203040"));
+	page.known = null;
+	assert.equal(own({ tileColour: "Vibrant" }), "#5c2d91", "the face's Custom colour until the background's are known");
+
+	// On the tile itself, as the variables every face of it reads; gone
+	// again when it takes the face's
+	const set = {};
+	const tile = { style: { setProperty: (name, value) => { set[name] = value; }, removeProperty: (name) => { delete set[name]; } } };
+	page.paintTile(tile, { themeConfig: { tileColour: "Custom", tileCustom: "#f2f2f2" } });
+	assert.deepEqual(set, { "--tile": "#f2f2f2", "--tile-text": Colour.textFor("#f2f2f2") }, "black text on a pale tile");
+	page.paintTile(tile, { themeConfig: {} });
+	assert.deepEqual(set, {});
+
+	// Every tile is painted as it's made, and again with the face's colour
+	assert.ok(html.includes("paintTile(tile, state.instance);\n\t\t\ttile.style.gridColumn"), "as it's made");
+	assert.ok(html.includes("for (const tile of state.elements) paintTile(tile, state.instance);"), "and whenever the face's colour changes");
+	assert.ok(html.includes("return [instance.id, sizeOf(instance), own.tileColour || \"\", own.tileCustom || \"\"];"), "a missed change to one reloads the page");
 });
 
 test("the old windows8 folder is gone", () => {
