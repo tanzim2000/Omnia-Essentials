@@ -236,31 +236,6 @@
 			}
 		}
 
-		/* In OmniCore's Advanced Editor: a tile is picked with a click, and
-		   the picked one has a white ring round it */
-		[data-omnicore-edit] .tile {
-			cursor: pointer;
-		}
-
-		[data-omnicore-edit] .tile::after {
-			content: "";
-			position: absolute;
-			inset: calc(-3 * var(--px));
-			border: calc(3 * var(--px)) solid transparent;
-			pointer-events: none;
-			z-index: 3;
-			transition: border-color 0.2s ease, box-shadow 0.2s ease;
-		}
-
-		[data-omnicore-edit] .tile:hover::after {
-			border-color: rgba(255, 255, 255, 0.35);
-		}
-
-		[data-omnicore-edit] .tile.picked::after {
-			border-color: #ffffff;
-			box-shadow: 0 0 calc(26 * var(--px)) rgba(255, 255, 255, 0.45);
-		}
-
 		/* A tile is only a slot in the grid. What you see is the box inside
 		   it — a solid object with depth, not a flat card. */
 		.tile {
@@ -1044,9 +1019,9 @@
 		const editing = document.documentElement.hasAttribute("data-omnicore-edit");
 
 		// There, the widgets as the editor last drew them (shaped like
-		// /identity's), and the one picked
+		// /identity's). Which one is picked is the editor's business: it
+		// marks it on top of the face itself, round the tile marked for it.
 		let editWidgets = [];
-		let picked = null;
 
 		// The device asks for less movement
 		const still = !!(window.matchMedia && window.matchMedia("(prefers-reduced-motion: reduce)").matches);
@@ -2005,8 +1980,9 @@
 
 		// One tile, where layout.js put it: its place in the grid, and
 		// which column it starts in (counted across the copies, for the
-		// fly-in). In the Advanced Editor every copy is marked as its widget,
-		// so a click on it picks the widget.
+		// fly-in). In the Advanced Editor every copy is marked as its widget
+		// (data-omni-widget): OmniCore picks the widget when it's clicked,
+		// and draws the editor's marks round it, on top of the face.
 		function makeTile(state, placement, column) {
 			const tile = document.createElement("div");
 			tile.className = "tile " + state.size;
@@ -2394,7 +2370,6 @@
 					grid.appendChild(tile);
 					state.elements.push(tile);
 
-					if (editing && state.instance.id === picked) tile.classList.add("picked");
 					if (state.shown) showAtOnce(tile, state.shown);
 				}
 
@@ -2630,7 +2605,6 @@
 			editWidgets = (message.widgets || []).map(function (widget) {
 				return { id: widget.id, module: widget.module, label: widget.label, themeConfig: widget.themeConfig || {} };
 			});
-			picked = message.picked || null;
 
 			tiles.clear();
 

@@ -458,7 +458,8 @@ test("index.html: in the Advanced Editor it draws itself from the editor, and an
 	assert.ok(html.includes("window.omniEdit.motion({ canPlay: looping"), "says when there's motion to play");
 	assert.ok(html.includes("tile.dataset.omniWidget = state.instance.id"), "a click on a tile picks its widget");
 	assert.ok(html.includes("const wanted = preview || editing"), "only the wallpaper is fetched there");
-	assert.ok(html.includes("[data-omnicore-edit] .tile.picked::after"), "the picked tile is ringed");
+	assert.ok(!html.includes(".picked") && !html.includes("message.picked"), "no selection of its own: OmniCore marks the picked widget on top of the face");
+	assert.ok(!/\[data-omnicore-edit\] \.tile[^{]*\{/.test(html), "and no look for the editor at all");
 });
 
 test("index.html: a tile in its widget's own colour, or the face's, with text to match", () => {
