@@ -7,9 +7,20 @@
 //   dual-clock     two clocks, each with its place's name
 //   multi-clock    up to four clocks, each with its place's name
 //
-// No format decisions here (12 or 24 hour, seconds, a date): that's the
-// theme's call. This module only answers one question per clock: what
-// instant is it, and in which time zone should it be read.
+// No format decisions here (12 or 24 hour, seconds, a date): the user
+// picks 12 or 24 hours for each widget in the Advanced Editor, OmniCore's
+// clock engine turns the time into that, and the theme draws it. This
+// module only answers one question per clock: what instant is it, and in
+// which time zone should it be read.
+//
+// "THIS MACHINE"
+//
+// means where OmniCore is (its Location, asked with omni.location()):
+// that place's time zone, looked up the same way as a city's, and its
+// name on the clock. Not the server's own zone: OmniCore usually runs in
+// a container, and a container's clock is usually UTC whatever the wall
+// clock beside it says. With no location in OmniCore (location services
+// off), it's the server's own zone after all, called "Local time".
 //
 // HOW MUCH IT SENDS
 //
@@ -18,7 +29,8 @@
 // dual or multi clock is its place's name, then its time. OmniCore says
 // how many clocks the widget's size covers (count, one per clock).
 
-// What a clock on this machine is called, where a clock needs a name
+// What a clock on this machine is called when OmniCore has no location
+// to name it after
 const MACHINE_NAME = "Local time";
 
 // What a widget with three or four clocks is called. A name made of four
@@ -65,12 +77,26 @@ function clocksOf(config) {
 		.filter((clock) => clock.source !== "Off");
 }
 
-// A clock's name: the place's name, or "Local time" for this machine.
-// Empty when a location has no name (coordinates typed in by hand
-// without one) or no location is set yet.
-function clockName(clock) {
+// Where OmniCore is, or null. An OmniCore older than 2.1.0 can't say, and
+// that counts as no location.
+async function whereOmniCoreIs(omni) {
+	if (!omni || typeof omni.location !== "function") return null;
+
+	try {
+		return await omni.location();
+	} catch (error) {
+		return null;
+	}
+}
+
+// A clock's name: the place's name; for this machine, where OmniCore is
+// ("Local time" when OmniCore has no location, or its place has no
+// name). Empty when a chosen location has no name (coordinates typed in
+// by hand without one) or no location is set yet.
+async function clockName(clock, omni) {
 	if (clock.source !== "A location") {
-		return MACHINE_NAME;
+		const here = await whereOmniCoreIs(omni);
+		return here && here.label ? here.label : MACHINE_NAME;
 	}
 
 	return clock.location && clock.location.label ? clock.location.label : "";
@@ -78,15 +104,16 @@ function clockName(clock) {
 
 // What the widget is called when nobody has typed a label for it.
 // OmniCore asks for this (since 1.19.7) and shows it as the tile's title
-// and on the widget's page; the label you type there always wins.
+// and on the widget's page; the label you type there always wins. `omni`
+// is what OmniCore hands a label (since 2.1.0): time() and location().
 //
-//   single  the place: "Dhaka", or "Local time"
+//   single  the place: "Dhaka", or where OmniCore is ("Regina")
 //   dual    both places: "Regina | Dhaka"
 //   multi   "Clock"
 //
 // Returns "" when there's nothing good to say (a place without a name),
 // and OmniCore then uses the module's name, "World Clock".
-function label(config) {
+async function label(config, omni) {
 	const type = widgetTypeOf(config);
 	const clocks = clocksOf(config);
 
@@ -94,7 +121,7 @@ function label(config) {
 		return MULTI_NAME;
 	}
 
-	const names = clocks.map(clockName);
+	const names = await Promise.all(clocks.map((clock) => clockName(clock, omni)));
 
 	// Every clock needs a name for the whole to be a good one
 	if (names.length === 0 || names.some((name) => !name)) {
@@ -126,8 +153,13 @@ async function resolveLocationTimezone(location, omni) {
 // One clock's time zone, or why there isn't one:
 // { timezone } or { problem: "No location set" / "Not reachable" }
 async function timezoneOf(clock, machineZone, omni) {
+	// This machine: where OmniCore is, else the server's own zone. It
+	// never says "Not reachable": the server's zone is better than no
+	// time at all.
 	if (clock.source !== "A location") {
-		return { timezone: machineZone };
+		const here = await whereOmniCoreIs(omni);
+		const found = here ? await resolveLocationTimezone(here, omni).catch(() => null) : null;
+		return { timezone: found || machineZone };
 	}
 
 	// OmniCore turns the location setting into coordinates before this
@@ -155,7 +187,7 @@ module.exports = async function worldClock(config, count, omni) {
 	const now = omni.time();
 	const type = widgetTypeOf(config);
 	const clocks = clocksOf(config);
-	const title = label(config) || "World Clock";
+	const title = (await label(config, omni)) || "World Clock";
 
 	// A single clock: one block, exactly as before. The title already
 	// says which place it is, so the clock itself needs no name.
@@ -175,9 +207,9 @@ module.exports = async function worldClock(config, count, omni) {
 
 		return {
 			title,
-			// `timestamp` is the instant omni.time() gave; a theme ticks it
-			// forward on its own rather than this module being asked every
-			// second
+			// `timestamp` is the instant omni.time() gave; OmniCore's clock
+			// engine ticks it forward on the theme's page rather than this
+			// module being asked every second
 			content: [{ type: "time", kind: "clock", timestamp: now.timestamp, timezone: result.timezone }],
 			updated: new Date().toISOString()
 		};
@@ -190,6 +222,7 @@ module.exports = async function worldClock(config, count, omni) {
 	const results = await Promise.all(
 		shown.map((clock) => timezoneOf(clock, now.timezone, omni))
 	);
+	const names = await Promise.all(shown.map((clock) => clockName(clock, omni)));
 
 	const content = [];
 
@@ -199,7 +232,7 @@ module.exports = async function worldClock(config, count, omni) {
 		content.push({
 			type: "text",
 			emphasis: "secondary",
-			value: clockName(clock) || `Clock ${index + 1}`
+			value: names[index] || `Clock ${index + 1}`
 		});
 
 		content.push(

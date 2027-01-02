@@ -3,8 +3,8 @@
 // Tests: themes/mindoms8
 //
 // The Tessera theme (themes/mindoms8): its layout sums (layout.js), its
-// colour sums (colour.js), its settings, each tile's own colour, and the
-// page that draws them. The motion itself runs in a
+// colour sums (colour.js), its settings, each tile's own colour, its
+// clocks, and the page that draws them. The motion itself runs in a
 // browser and was checked there; what's held here is everything it rests
 // on. Run from the repo's root:
 //
@@ -505,7 +505,120 @@ test("index.html: a tile in its widget's own colour, or the face's, with text to
 	// Every tile is painted as it's made, and again with the face's colour
 	assert.ok(html.includes("paintTile(tile, state.instance);\n\t\t\ttile.style.gridColumn"), "as it's made");
 	assert.ok(html.includes("for (const tile of state.elements) paintTile(tile, state.instance);"), "and whenever the face's colour changes");
-	assert.ok(html.includes("return [instance.id, sizeOf(instance), own.tileColour || \"\", own.tileCustom || \"\"];"), "a missed change to one reloads the page");
+	assert.ok(html.includes("own.tileColour || \"\", own.tileCustom || \"\""), "a missed change to one reloads the page");
+});
+
+test("editor.json: two clock faces, Digital for a clock or a timer, Analog for a clock", () => {
+	assert.deepEqual(json("editor.json").clockFaces, [
+		{ name: "Digital", kinds: ["clock", "timer"] },
+		{ name: "Analog", kinds: ["clock"] }
+	]);
+});
+
+// The page's pages and clocks, run with OmniCore's clock engine stood in
+// for by readings given by hand
+function clockPage(readings) {
+	const html = read("index.html");
+	const part = (from, to) => {
+		const start = html.indexOf(from);
+		const end = html.indexOf(to, start);
+		assert.ok(start !== -1 && end > start, from);
+		return html.slice(start, end);
+	};
+	const page = {
+		window: { omniClock: { read: (block, settings) => (readings ? readings(block, settings) : null) } },
+		tiles: new Map(),
+		clockFaces: json("editor.json").clockFaces,
+		SIZES: { small: { perPage: 1 }, medium: { perPage: 3, lead: 1, rows: 5, cols: 1 }, wide: { perPage: 5, lead: 2, rows: 5, cols: 2 }, large: { perPage: 10, lead: null, rows: 10, cols: 2 } }
+	};
+	vm.createContext(page);
+	vm.runInContext(
+		part("function escapeHtml(", "\n\t\t}\n") + "\n\t\t}\n" +
+		part("function renderBlock(", "function renderUnavailable("),
+		page
+	);
+	return page;
+}
+
+const CLOCK = (at, zone) => ({ type: "time", kind: "clock", timestamp: at || "2027-01-02T02:36:07.000Z", timezone: zone || "America/Regina", text: "20:36" });
+const READ = (block, settings) => block.kind === "timer"
+	? { kind: "timer", text: "2:59", fraction: 0.3, done: false }
+	: settings && settings.clockHours === "12-hour"
+		? { kind: "clock", time: "8:36", meridiem: "PM", seconds2: "07", hours: 20, minutes: 36, seconds: 7, weekdayName: "Friday", monthName: "January", day: 1 }
+		: { kind: "clock", time: "20:36", meridiem: "", seconds2: "07", hours: 20, minutes: 36, seconds: 7, weekdayName: "Friday", monthName: "January", day: 1 };
+
+test("index.html: each clock drawn by the widget's face, or the first that draws its kind", () => {
+	const page = clockPage(READ);
+
+	assert.equal(page.faceFor(CLOCK(), { clockFace: "Analog" }), "Analog");
+	assert.equal(page.faceFor(CLOCK(), {}), "Digital", "none picked: the first");
+	assert.equal(page.faceFor({ type: "time", kind: "timer" }, { clockFace: "Analog" }), "Digital", "Analog draws no timer");
+	assert.equal(page.faceFor({ type: "time", kind: "sundial" }, {}), null, "nothing draws it: its text shows");
+
+	const marked = page.withClocks({ title: "Home", content: [{ type: "text", value: "x" }, CLOCK()] }, { clockFace: "Analog", clockHours: "12-hour" });
+	assert.equal(marked.content[0].clockFace, undefined, "only time is marked");
+	assert.deepEqual([marked.content[1].clockAt, marked.content[1].clockFace, marked.content[1].clockSettings.clockHours], [1, "Analog", "12-hour"]);
+
+	page.window.omniClock = undefined;
+	assert.equal(page.withClocks({ content: [CLOCK()] }, {}).content[0].clockFace, undefined, "without OmniCore's clock engine, no clocks: the text shows");
+});
+
+test("index.html: a clock alone is drawn big, with a place's name kept beside its clock", () => {
+	const page = clockPage(READ);
+
+	const single = page.contentPages(page.withClocks({ title: "Regina", content: [CLOCK()] }, { clockHours: "12-hour" }), "wide");
+	assert.equal(single.length, 1);
+	assert.ok(single[0].includes('<div class="clock big digital" data-clock="0">'), "on its own page, big");
+	assert.ok(single[0].includes('<span data-part="time">8:36</span><span class="clock-meridiem" data-part="meridiem">PM</span>'), "in the widget's hours, from the engine");
+	assert.ok(single[0].includes('<div class="secondary clock-date" data-part="date">Friday, January 1</div>'));
+
+	const analog = page.contentPages(page.withClocks({ title: "Regina", content: [CLOCK()] }, { clockFace: "Analog" }), "large");
+	assert.ok(analog[0].includes('<div class="clock big analog" data-clock="0"><svg class="dial"'), "Analog: the dial");
+	assert.ok(analog[0].includes("hand-seconds"));
+
+	// A dual clock: a place's name, then its clock, twice
+	const dual = { title: "Regina | Dhaka", content: [{ type: "text", emphasis: "secondary", value: "Regina" }, CLOCK(), { type: "text", emphasis: "secondary", value: "Dhaka" }, CLOCK(null, "Asia/Dhaka")] };
+	const rows = page.contentPages(page.withClocks(dual, {}), "wide");
+	assert.equal(rows.length, 1, "two clocks on one page");
+	assert.ok(rows[0].includes('<div class="clock-row digital" data-clock="1"><span class="clock-place">Regina</span>'), "each place with its clock");
+	assert.ok(rows[0].includes('<div class="clock-row digital" data-clock="3"><span class="clock-place">Dhaka</span>'));
+
+	const small = page.contentPages(page.withClocks(dual, {}), "small");
+	assert.equal(small.length, 2, "one clock a page on a small tile");
+	assert.ok(small[0].includes('class="clock big digital" data-clock="1"') && small[0].includes('class="secondary clock-place">Regina<'), "never a name on one page and its clock on the next");
+
+	const timer = page.contentPages(page.withClocks({ title: "Tea", content: [{ type: "time", kind: "timer", position: 180, counting: "down", running: true, duration: 600 }] }, {}), "medium");
+	assert.ok(timer[0].includes('<div class="clock big digital timer" data-clock="0">') && timer[0].includes("clock-progress"), "a timer with a length shows how far through");
+});
+
+test("index.html: a tick isn't news, and every clock is set to what it reads now", () => {
+	const page = clockPage(READ);
+	const at = (time) => page.contentPages(page.withClocks({ title: "Regina", content: [CLOCK()] }, {}), "wide").map((one) => one.replace("20:36", time));
+	assert.equal(page.signatureOf(at("20:36")), page.signatureOf(at("20:37")), "a new minute doesn't turn the tile");
+	assert.notEqual(page.signatureOf(["<div>20</div>"]), page.signatureOf(["<div>21</div>"]), "anything else still does");
+
+	// One clock on a tile, set by the engine's reading
+	const parts = {};
+	const vars = {};
+	const node = {
+		dataset: { clock: "0" },
+		classList: { toggle: () => {} },
+		style: { setProperty: (name, value) => { vars[name] = value; } },
+		querySelector: (selector) => {
+			const name = selector.match(/data-part="([^"]+)"/)[1];
+			parts[name] = parts[name] || { textContent: "" };
+			return parts[name];
+		}
+	};
+	page.paintClock(node, CLOCK(), { clockHours: "12-hour" });
+	assert.deepEqual([parts.time.textContent, parts.meridiem.textContent, parts.seconds.textContent, parts.date.textContent], ["8:36", "PM", "07", "Friday, January 1"]);
+	assert.equal(Number(vars["--minutes"]).toFixed(4), ((36 + 7 / 60) / 60).toFixed(4), "the dial's hands, as turns");
+	assert.equal(Number(vars["--hours"]).toFixed(4), ((8 + 36 / 60) / 12).toFixed(4));
+
+	const html = read("index.html");
+	assert.ok(html.includes("if (window.omniClock) window.omniClock.tick(updateClocks);"), "once a second, on OmniCore's seconds");
+	assert.ok(html.includes("state.content = result.data && Array.isArray(result.data.content) ? result.data.content : [];"), "every poll, the newest blocks to count on from");
+	assert.ok(html.includes("const signature = signatureOf(pages);"));
 });
 
 test("the old windows8 folder is gone", () => {

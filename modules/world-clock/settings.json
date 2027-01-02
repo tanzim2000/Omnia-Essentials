@@ -6,7 +6,7 @@
 			"type": "select",
 			"options": ["This machine", "A location"],
 			"default": "This machine",
-			"help": "On a dual or multi clock, this is the first clock. \"This machine\" needs no network call at all.",
+			"help": "On a dual or multi clock, this is the first clock. \"This machine\" is where OmniCore is (Settings, Location), and the clock is named after it.",
 			"widgets": "all"
 		},
 		{
@@ -66,7 +66,7 @@
 			"key": "singleOrder",
 			"label": "Info order",
 			"type": "priority",
-			"options": [{ "name": "Clock", "type": "time" }],
+			"options": [{ "name": "Clock", "type": "time", "kind": "clock" }],
 			"default": ["Clock"],
 			"widgets": ["single-clock"]
 		},
@@ -74,7 +74,7 @@
 			"key": "dualOrder",
 			"label": "Info order",
 			"type": "priority",
-			"options": [{ "name": "Clocks", "type": "time", "upTo": 2 }],
+			"options": [{ "name": "Clocks", "type": "time", "kind": "clock", "upTo": 2 }],
 			"default": ["Clocks"],
 			"widgets": ["dual-clock"]
 		},
@@ -82,7 +82,7 @@
 			"key": "multiOrder",
 			"label": "Info order",
 			"type": "priority",
-			"options": [{ "name": "Clocks", "type": "time", "upTo": 4 }],
+			"options": [{ "name": "Clocks", "type": "time", "kind": "clock", "upTo": 4 }],
 			"default": ["Clocks"],
 			"widgets": ["multi-clock"]
 		}

@@ -76,6 +76,9 @@ test("every module says what its pieces are, as OmniCore 2.1 reads them", () => 
 				assert.ok(!names.has(piece.name), `${id} ${order.key}: "${piece.name}" only once`);
 				names.add(piece.name);
 				assert.ok(BLOCK_TYPES.includes(piece.type), `${id} ${order.key}: "${piece.name}" is a block type`);
+				if (piece.type === "time") {
+					assert.ok(["clock", "timer"].includes(piece.kind), `${id} ${order.key}: "${piece.name}" says which kind of time it is`);
+				}
 				if (piece.upTo !== undefined) {
 					const ok = (Number.isInteger(piece.upTo) && piece.upTo >= 1) ||
 						settings.some((field) => field.key === piece.upTo && field.type === "number");
@@ -97,6 +100,47 @@ test("Disk Space and System Stats: the top of the user's Info order, as many as 
 	const stats = { fieldOrder: ["Uptime", "CPU", "Memory", "Host", "Cores"] };
 	assert.deepStrictEqual(labels(await systemStats(stats, 2, fakeOmni())), ["Uptime", "CPU"]);
 	assert.strictEqual((await systemStats(stats, Infinity, fakeOmni())).content.length, 5);
+});
+
+test("World Clock: its pieces are clocks, and say so", () => {
+	const settings = JSON.parse(fs.readFileSync(path.join(__dirname, "..", "modules", "world-clock", "settings.json"), "utf-8")).settings;
+	const orders = settings.filter((field) => field.type === "priority");
+	assert.strictEqual(orders.length, 3, "one Info order per widget type");
+	for (const order of orders) {
+		for (const piece of order.options) assert.deepStrictEqual([piece.type, piece.kind], ["time", "clock"], `${order.key}: ${piece.name}`);
+	}
+});
+
+test("World Clock: This machine is where OmniCore is, named after it", async () => {
+	const where = { latitude: 50.45, longitude: -104.61, label: "Regina, Saskatchewan" };
+	const asked = [];
+	const omni = fakeOmni((url) => { asked.push(url); return { timezone: "America/Regina" }; }, {
+		time: () => ({ timestamp: "2027-01-02T02:36:00.000Z", timezone: "UTC" }),
+		location: async () => where
+	});
+
+	const single = await worldClock({ widgetType: "single-clock", zoneSource: "This machine" }, 1, omni);
+	assert.strictEqual(single.title, "Regina, Saskatchewan", "named after OmniCore's place");
+	assert.deepStrictEqual(single.content, [{ type: "time", kind: "clock", timestamp: "2027-01-02T02:36:00.000Z", timezone: "America/Regina" }], "that place's zone, not the server's UTC");
+	assert.ok(asked[0].includes("latitude=50.45"), "looked up like a city");
+	assert.strictEqual(await worldClock.label({ widgetType: "single-clock", zoneSource: "This machine" }, omni), "Regina, Saskatchewan");
+
+	const dual = await worldClock({ widgetType: "dual-clock", zoneSource: "This machine", zoneSource2: "A location", location2: { latitude: 23.8, longitude: 90.4, label: "Dhaka" } }, 2, omni);
+	assert.strictEqual(dual.content[0].value, "Regina, Saskatchewan");
+	assert.strictEqual(await worldClock.label({ widgetType: "dual-clock", zoneSource: "This machine", zoneSource2: "A location", location2: { latitude: 23.8, longitude: 90.4, label: "Dhaka" } }, omni), "Regina, Saskatchewan | Dhaka");
+
+	// No location in OmniCore: the server's own zone, called Local time
+	const nowhere = fakeOmni(() => null, { time: () => ({ timestamp: "2027-01-02T02:36:00.000Z", timezone: "UTC" }), location: async () => null });
+	const local = await worldClock({ widgetType: "single-clock", zoneSource: "This machine" }, 1, nowhere);
+	assert.strictEqual(local.title, "Local time");
+	assert.strictEqual(local.content[0].timezone, "UTC");
+
+	// Its zone can't be looked up: still the server's, never no time
+	const offline = fakeOmni(() => null, { time: () => ({ timestamp: "2027-01-02T02:36:00.000Z", timezone: "UTC" }), location: async () => where });
+	assert.strictEqual((await worldClock({ widgetType: "single-clock", zoneSource: "This machine" }, 1, offline)).content[0].timezone, "UTC");
+
+	// An OmniCore that can't say where it is (no location())
+	assert.strictEqual(await worldClock.label({ widgetType: "single-clock", zoneSource: "This machine" }), "Local time");
 });
 
 test("World Clock: one clock per piece, never none", async () => {

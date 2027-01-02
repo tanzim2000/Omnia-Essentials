@@ -36,5 +36,9 @@
 			"help": "Windows 8's own accents are the quick picks"
 		}
 	],
+	"clockFaces": [
+		{ "name": "Digital", "kinds": ["clock", "timer"] },
+		{ "name": "Analog", "kinds": ["clock"] }
+	],
 	"answers": ["play", "pause", "show", "try"]
 }

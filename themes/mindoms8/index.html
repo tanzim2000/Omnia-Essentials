@@ -725,6 +725,221 @@
 		.tile.medium .secondary {
 			font-size: calc(12 * var(--px));
 		}
+
+		/* ---- clocks: Digital and Analog (editor.json clockFaces) ---- */
+
+		/* A clock alone on its page, as big as the tile takes */
+		.clock.big {
+			flex: 1;
+			min-height: 0;
+			display: flex;
+			flex-direction: column;
+			justify-content: flex-start;
+		}
+
+		.clock-time {
+			font-weight: 200;
+			line-height: 1;
+			white-space: nowrap;
+			font-variant-numeric: tabular-nums;
+		}
+
+		/* AM or PM, small and high beside the hours; nothing in 24-hour */
+		.clock-meridiem {
+			font-size: 0.32em;
+			font-weight: 400;
+			margin-left: 0.2em;
+			vertical-align: 0.9em;
+		}
+
+		.clock-meridiem:empty,
+		.tile.small .clock-seconds,
+		.tile.medium .clock-seconds,
+		.clock-row .clock-seconds {
+			display: none;
+		}
+
+		.clock-seconds {
+			font-size: 0.38em;
+			margin-left: 0.25em;
+			opacity: 0.75;
+		}
+
+		.clock-meridiem:not(:empty)+.clock-seconds {
+			margin-left: -1.55em;
+			vertical-align: -0.1em;
+		}
+
+		.tile.small .clock.big .clock-time {
+			font-size: calc(18 * var(--px));
+		}
+
+		.tile.medium .clock.big .clock-time {
+			font-size: calc(40 * var(--px));
+		}
+
+		.tile.wide .clock.big .clock-time {
+			font-size: calc(62 * var(--px));
+		}
+
+		.tile.large .clock.big .clock-time {
+			font-size: calc(84 * var(--px));
+		}
+
+		/* No room for the date on the smallest tile */
+		.tile.small .clock-date,
+		.tile.small .clock-place,
+		.tile.small .clock-progress {
+			display: none;
+		}
+
+		/* A timer with a length: how far through it is */
+		.clock-progress {
+			margin-top: calc(10 * var(--px));
+		}
+
+		.clock-progress div {
+			width: calc(var(--fill, 0) * 100%);
+		}
+
+		.clock.timer.done .clock-time {
+			opacity: 0.55;
+		}
+
+		/* Analog: the dial on the left, the time in words beside it (on a
+		   wide tile) or under it (on a large one); only the dial on the
+		   smaller two */
+		.clock.big.analog {
+			flex-direction: row;
+			align-items: center;
+			gap: calc(16 * var(--px));
+		}
+
+		.clock.big.analog .dial {
+			height: 100%;
+			max-width: 100%;
+			flex: none;
+			aspect-ratio: 1;
+		}
+
+		.tile.small .clock.big.analog .clock-words,
+		.tile.medium .clock.big.analog .clock-words {
+			display: none;
+		}
+
+		.tile.wide .clock.big.analog .clock-time {
+			font-size: calc(40 * var(--px));
+		}
+
+		.tile.large .clock.big.analog {
+			flex-direction: column;
+			align-items: flex-start;
+		}
+
+		.tile.large .clock.big.analog .dial {
+			height: auto;
+			flex: 1;
+			min-height: 0;
+		}
+
+		.tile.large .clock.big.analog .clock-time {
+			font-size: calc(36 * var(--px));
+		}
+
+		.dial-ring {
+			fill: none;
+			stroke: currentColor;
+			stroke-width: 1.6;
+			opacity: 0.45;
+		}
+
+		.dial-mark {
+			stroke: currentColor;
+			stroke-width: 2;
+			stroke-linecap: round;
+			opacity: 0.8;
+		}
+
+		.dial-pin {
+			fill: currentColor;
+		}
+
+		/* The hands, turned by the clock's own variables (as turns), round
+		   the dial's middle: 0 0 in its own drawing (its viewBox is drawn
+		   round that point) */
+		.hand {
+			stroke: currentColor;
+			stroke-linecap: round;
+			transform-box: view-box;
+			transform-origin: 0 0;
+		}
+
+		.hand-hours {
+			stroke-width: 4.4;
+			transform: rotate(calc(var(--hours, 0) * 1turn));
+		}
+
+		.hand-minutes {
+			stroke-width: 3;
+			transform: rotate(calc(var(--minutes, 0) * 1turn));
+		}
+
+		.hand-seconds {
+			stroke-width: 1.2;
+			opacity: 0.75;
+			transform: rotate(calc(var(--seconds, 0) * 1turn));
+		}
+
+		/* A clock among others (a dual or multi clock): the place's name,
+		   then its time, on one line */
+		.clock-row {
+			display: flex;
+			align-items: center;
+			gap: calc(10 * var(--px));
+			margin-top: calc(6 * var(--px));
+			flex: none;
+		}
+
+		.clock-row .clock-place {
+			flex: 1;
+			min-width: 0;
+			opacity: 0.75;
+			white-space: nowrap;
+			overflow: hidden;
+			text-overflow: ellipsis;
+			font-size: calc(13 * var(--px));
+		}
+
+		.clock-row .clock-time {
+			font-weight: 300;
+			font-size: calc(20 * var(--px));
+		}
+
+		.clock-row .dial {
+			height: 1.6em;
+			width: 1.6em;
+			flex: none;
+		}
+
+		.tile.small .clock-row .clock-time {
+			font-size: calc(13 * var(--px));
+		}
+
+		.tile.small .clock-row .clock-place {
+			font-size: calc(10 * var(--px));
+		}
+
+		.tile.medium .clock-row .clock-time {
+			font-size: calc(18 * var(--px));
+		}
+
+		.tile.large .clock-row .clock-time {
+			font-size: calc(30 * var(--px));
+		}
+
+		.tile.large .clock-row {
+			margin-top: calc(12 * var(--px));
+		}
 	</style>
 </head>
 
@@ -774,9 +989,13 @@
 			large: { perPage: 10, lead: null, rows: 10, cols: 2 }
 		};
 
-		// editor.json's sizes: layout.js takes each one's shape on the belt
+		// editor.json's sizes: layout.js takes each one's shape on the belt.
+		// Its clock faces too: which of them draws which kind of time.
+		let clockFaces = [];
+
 		function useEditor(editor) {
 			Layout.useEditor(editor);
+			clockFaces = editor && Array.isArray(editor.clockFaces) ? editor.clockFaces : [];
 		}
 
 		// Windows 8's own blue, the tiles' colour until one is picked. The
@@ -1278,6 +1497,173 @@
 				: "";
 		}
 
+		// ---- clocks ----------------------------------------------------
+
+		// A `time` block, drawn by one of this theme's clock faces
+		// (editor.json): Digital, big light numbers as Windows 8 drew its
+		// clock, for a clock or a timer; Analog, a plain dial, for a clock.
+		// OmniCore's clock engine (window.omniClock) keeps them going: it
+		// says what each reads, in the widget's 12 or 24 hours, and this
+		// theme only draws it. What's drawn ticks in place: a tick is not
+		// new information, so a tile never turns for one.
+
+		// Which face draws a block: the widget's (OmniCore hands over one
+		// that draws the block's kind), else the first that does, else none
+		// (and the block's text shows instead)
+		function faceFor(block, settings) {
+			const draws = function (face) {
+				return face && Array.isArray(face.kinds) && face.kinds.indexOf(block.kind) !== -1;
+			};
+			const own = clockFaces.find(function (face) { return face.name === (settings || {}).clockFace; });
+			if (draws(own)) return own.name;
+			const first = clockFaces.find(draws);
+			return first ? first.name : null;
+		}
+
+		// The blocks with their clocks marked: which block each is (the
+		// engine reads the newest one at that place) and which face draws
+		// it. `settings` is the widget's theme settings (its themeConfig).
+		function withClocks(data, settings) {
+			if (!data || !Array.isArray(data.content)) return data;
+
+			return Object.assign({}, data, {
+				content: data.content.map(function (block, index) {
+					if (!block || block.type !== "time" || !window.omniClock) return block;
+					const face = faceFor(block, settings);
+					return face ? Object.assign({}, block, { clockAt: index, clockFace: face, clockSettings: settings || {} }) : block;
+				})
+			});
+		}
+
+		// What a block reads now, in words, for the markup's first look (the
+		// ticks take over from there)
+		function clockWords(block) {
+			const reading = window.omniClock.read(block, block.clockSettings);
+			if (!reading) return { time: block.text || "", meridiem: "", seconds: "", date: "" };
+			if (reading.kind === "timer") return { time: reading.text, meridiem: "", seconds: "", date: "" };
+			return {
+				time: reading.time,
+				meridiem: reading.meridiem,
+				seconds: reading.seconds2,
+				date: reading.weekdayName + ", " + reading.monthName + " " + reading.day
+			};
+		}
+
+		// A dial: its ring, the twelve hours, and three hands the clock's
+		// own CSS variables turn (--hours, --minutes, --seconds, as turns)
+		function dialHtml(seconds) {
+			let marks = "";
+			for (let hour = 0; hour < 12; hour++) {
+				const long = hour % 3 === 0;
+				marks += '<line class="dial-mark" x1="0" y1="' + (long ? -44 : -46) + '" x2="0" y2="-50" transform="rotate(' + hour * 30 + ')"/>';
+			}
+			return '<svg class="dial" viewBox="-53 -53 106 106" aria-hidden="true">' +
+				'<circle class="dial-ring" r="51"/>' + marks +
+				'<line class="hand hand-hours" x1="0" y1="6" x2="0" y2="-26"/>' +
+				'<line class="hand hand-minutes" x1="0" y1="8" x2="0" y2="-40"/>' +
+				(seconds ? '<line class="hand hand-seconds" x1="0" y1="10" x2="0" y2="-44"/>' : "") +
+				'<circle class="dial-pin" r="2.6"/></svg>';
+		}
+
+		// The time in words, in parts the ticks fill in
+		function clockTimeHtml(words) {
+			return '<span class="clock-time">' +
+				'<span data-part="time">' + escapeHtml(words.time) + "</span>" +
+				'<span class="clock-meridiem" data-part="meridiem">' + escapeHtml(words.meridiem) + "</span>" +
+				'<span class="clock-seconds" data-part="seconds">' + escapeHtml(words.seconds) + "</span>" +
+				"</span>";
+		}
+
+		// A clock on a page of its own: as big as the tile takes, with the
+		// place's name (a dual or multi clock names each) and the date
+		// under it. A timer with a length shows how far through it is.
+		function bigClockHtml(unit) {
+			const block = unit.clock;
+			const words = clockWords(block);
+			const place = unit.place ? '<div class="secondary clock-place">' + escapeHtml(unit.place.value || "") + "</div>" : "";
+			const kind = block.kind === "timer" ? " timer" : "";
+
+			if (block.clockFace === "Analog") {
+				return '<div class="clock big analog" data-clock="' + block.clockAt + '">' +
+					dialHtml(true) +
+					'<div class="clock-words">' + clockTimeHtml(words) +
+						place +
+						'<div class="secondary clock-date" data-part="date">' + escapeHtml(words.date) + "</div>" +
+					"</div>" +
+				"</div>";
+			}
+
+			return '<div class="clock big digital' + kind + '" data-clock="' + block.clockAt + '">' +
+				clockTimeHtml(words) +
+				place +
+				(block.kind === "timer"
+					? (Number(block.duration) > 0 ? '<div class="progress clock-progress"><div></div></div>' : "")
+					: '<div class="secondary clock-date" data-part="date">' + escapeHtml(words.date) + "</div>") +
+			"</div>";
+		}
+
+		// A clock among others: the place's name, then its time (with a
+		// little dial first for an Analog one)
+		function clockRowHtml(unit) {
+			const block = unit.clock;
+			return '<div class="clock-row ' + (block.clockFace === "Analog" ? "analog" : "digital") + '" data-clock="' + block.clockAt + '">' +
+				'<span class="clock-place">' + escapeHtml(unit.place ? unit.place.value || "" : "") + "</span>" +
+				(block.clockFace === "Analog" ? dialHtml(false) : "") +
+				clockTimeHtml(clockWords(block)) +
+			"</div>";
+		}
+
+		// What a page's signature leaves out: the time in its clocks, which
+		// changes every minute (or second) without anything new arriving
+		function signatureOf(pages) {
+			return pages.join("\u0000").replace(/(<span[^>]* data-part="[^"]*">)[^<]*(<\/span>)/g, "$1$2")
+				.replace(/(<div[^>]* data-part="date">)[^<]*(<\/div>)/g, "$1$2");
+		}
+
+		// Every clock on the wall, set to what it reads now. On every tick,
+		// and straight after anything new is put on a tile.
+		function updateClocks() {
+			if (!window.omniClock) return;
+
+			for (const state of tiles.values()) {
+				if (!state.elements.length || !state.content.length) continue;
+				const settings = state.instance.themeConfig || {};
+
+				for (const tile of state.elements) {
+					for (const node of tile.querySelectorAll("[data-clock]")) {
+						paintClock(node, state.content[Number(node.dataset.clock)], settings);
+					}
+				}
+			}
+		}
+
+		function setPart(node, part, text) {
+			const element = node.querySelector('[data-part="' + part + '"]');
+			if (element && element.textContent !== text) element.textContent = text;
+		}
+
+		function paintClock(node, block, settings) {
+			const reading = block ? window.omniClock.read(block, settings) : null;
+			if (!reading) return;
+
+			if (reading.kind === "timer") {
+				setPart(node, "time", reading.text);
+				if (reading.fraction !== null) node.style.setProperty("--fill", String(reading.fraction));
+				node.classList.toggle("done", reading.done);
+				return;
+			}
+
+			setPart(node, "time", reading.time);
+			setPart(node, "meridiem", reading.meridiem);
+			setPart(node, "seconds", reading.seconds2);
+			setPart(node, "date", reading.weekdayName + ", " + reading.monthName + " " + reading.day);
+
+			// The dial's hands, as turns of the whole circle
+			node.style.setProperty("--hours", String(((reading.hours % 12) + reading.minutes / 60) / 12));
+			node.style.setProperty("--minutes", String((reading.minutes + reading.seconds / 60) / 60));
+			node.style.setProperty("--seconds", String(reading.seconds / 60));
+		}
+
 		function pairRow(block) {
 			return '<div class="pair"><span>' + escapeHtml(block.label) +
 				"</span><span>" + escapeHtml(block.value) + "</span></div>";
@@ -1452,6 +1838,25 @@
 				return b.type !== "image" && b.type !== "background";
 			});
 
+			// What goes on a page, one thing at a time. A clock a face draws
+			// (withClocks) keeps the place's name just before it (a dual or
+			// multi clock sends each place's name, then its clock), so the
+			// two are never on different pages.
+			const units = [];
+			for (let at = 0; at < rest.length; at++) {
+				const block = rest[at];
+				const next = rest[at + 1];
+
+				if (block.type === "text" && block.emphasis !== "primary" && next && next.clockFace) {
+					units.push({ clock: next, place: block });
+					at++;
+				} else if (block.clockFace) {
+					units.push({ clock: block, place: null });
+				} else {
+					units.push({ block: block });
+				}
+			}
+
 			const label = '<div class="label">' +
 				escapeHtml(data.title || "") + "</div>";
 
@@ -1466,18 +1871,18 @@
 			const groups = [];
 			let group = [];
 
-			for (const block of rest) {
-				if (block.type === "qr") {
+			for (const unit of units) {
+				if (unit.block && unit.block.type === "qr") {
 					if (group.length) {
 						groups.push(group);
 						group = [];
 					}
 
-					groups.push([block]);
+					groups.push([unit]);
 					continue;
 				}
 
-				group.push(block);
+				group.push(unit);
 
 				if (group.length === perPage) {
 					groups.push(group);
@@ -1489,11 +1894,19 @@
 				groups.push(group);
 			}
 
-			for (const blocksOnPage of groups) {
+			// A clock alone on its page is drawn big; among other things,
+			// as a row
+			for (const unitsOnPage of groups) {
+				const alone = unitsOnPage.length === 1 && unitsOnPage[0].clock;
+
 				pages.push(
 					backdrop +
 					'<div class="body">' +
-					blocksOnPage.map(renderBlock).join("") +
+					(alone
+						? bigClockHtml(unitsOnPage[0])
+						: unitsOnPage.map(function (unit) {
+							return unit.clock ? clockRowHtml(unit) : renderBlock(unit.block);
+						}).join("")) +
 					"</div>" +
 					label
 				);
@@ -1537,11 +1950,11 @@
 					body.scrollHeight > body.clientHeight + 1;
 			};
 
-			let pairs = body.querySelectorAll(".pair");
+			let pairs = body.querySelectorAll(".pair, .clock-row");
 
 			while (pairs.length > 0 && overflowing()) {
 				pairs[pairs.length - 1].remove();
-				pairs = body.querySelectorAll(".pair");
+				pairs = body.querySelectorAll(".pair, .clock-row");
 			}
 
 			let rows = body.querySelectorAll(":scope > .body");
@@ -1577,6 +1990,9 @@
 				// What every copy shows now, so a copy made later (the belt
 				// laid out again for a new screen size) shows it too
 				shown: null,
+				// The newest blocks, which the clocks on it read from
+				// (OmniCore's clock engine counts on from the newest)
+				content: [],
 				pages: [],
 				page: 0,
 				blank: true,
@@ -1838,6 +2254,7 @@
 				// Nothing there yet, so there's nothing to turn away from
 				state.blank = false;
 				for (const tile of state.elements) showAtOnce(tile, html);
+				updateClocks();
 				return;
 			}
 
@@ -1872,6 +2289,9 @@
 					prismRoll(tile, html, finished);
 				}
 			}
+
+			// Its clocks reading now, not when the page was made
+			updateClocks();
 		}
 
 		// Move a tile to its next page. Only tiles with more than one page
@@ -1910,8 +2330,8 @@
 			});
 		}
 
-		// What the layout depends on: which widgets, their sizes and their
-		// own tile colours. When that changes the page is reloaded
+		// What the layout depends on: which widgets, their sizes, their own
+		// tile colours and clocks. When that changes the page is reloaded
 		// (OmniCore normally does that itself when a face changes; this
 		// catches a push that was missed).
 		function layoutKey(face) {
@@ -1919,7 +2339,7 @@
 				face.themeConfig || {},
 				(face.instances || []).map(function (instance) {
 					const own = instance.themeConfig || {};
-					return [instance.id, sizeOf(instance), own.tileColour || "", own.tileCustom || ""];
+					return [instance.id, sizeOf(instance), own.tileColour || "", own.tileCustom || "", own.clockFace || "", own.clockHours || ""];
 				})
 			]);
 		}
@@ -1991,6 +2411,7 @@
 			track.style.setProperty("--drift-ms", (plan.period / speed) * 1000 + "ms");
 
 			belt = { row: row, width: width, plan: plan };
+			updateClocks();
 		}
 
 		// Set the belt moving, when there are more tiles than fit.
@@ -2217,8 +2638,10 @@
 				const state = newState(instance);
 				const widget = message.widgets[index];
 
+				state.content = widget.content || [];
+
 				if (state.size !== "hidden") {
-					state.pages = paginate({ title: widget.title || instance.label, content: widget.content || [] }, state.size);
+					state.pages = paginate(withClocks({ title: widget.title || instance.label, content: state.content }, instance.themeConfig), state.size);
 					state.shown = state.pages[0];
 					state.blank = false;
 				}
@@ -2309,13 +2732,18 @@
 
 				if (size === "hidden" || !state) continue;
 
+				// The newest blocks, every poll: the clocks count on from
+				// these whether or not the tile turns
+				state.content = result.data && Array.isArray(result.data.content) ? result.data.content : [];
+
 				const pages = result.data
-					? paginate(result.data, size)
+					? paginate(withClocks(result.data, instance.themeConfig), size)
 					: [renderUnavailable(instance)];
 
 				// Only turn the tile when what it's showing actually
-				// changed. A tile whose numbers held steady stays still.
-				const signature = pages.join("\u0000");
+				// changed. A tile whose numbers held steady stays still,
+				// and so does one whose only change is its clock's time.
+				const signature = signatureOf(pages);
 
 				if (signature === state.signature) {
 					continue;
@@ -2354,6 +2782,10 @@
 			// OmniCore hands us our own settings, already resolved against
 			// the defaults we declared in settings.json
 			applyThemeSettings(identity.themeConfig || {});
+
+			// The clocks, set once a second on OmniCore's seconds (its clock
+			// engine), here and in the Advanced Editor alike
+			if (window.omniClock) window.omniClock.tick(updateClocks);
 
 			// In the Advanced Editor: the editor's widgets, the wallpaper,
 			// and nothing more (see "the Advanced Editor", above)
